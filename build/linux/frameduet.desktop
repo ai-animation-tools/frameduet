@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=FrameDuet
+Comment=Редактор композиций изображений для сборки и разделения листов
+Exec=frameduet
+Icon=frameduet
+Categories=Utility;
+Terminal=false
+StartupNotify=false

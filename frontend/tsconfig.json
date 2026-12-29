@@ -1,0 +1,5 @@
+{
+  // Корень для tsc -b: интерфейс в браузере и конфиги в Node проверяются с разными типами.
+  "files": [],
+  "references": [{ "path": "./tsconfig.app.json" }, { "path": "./tsconfig.node.json" }]
+}

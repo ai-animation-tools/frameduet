@@ -1,0 +1,15 @@
+{
+	"fixed": {
+		"file_version": "0.0.1"
+	},
+	"info": {
+		"0409": {
+			"ProductVersion": "0.0.1",
+			"CompanyName": "Yarkov Aleksey",
+			"FileDescription": "Редактор композиций изображений для сборки и разделения листов",
+			"LegalCopyright": "© 2026 Yarkov Aleksey",
+			"ProductName": "FrameDuet",
+			"Comments": "(c) 2026 Yarkov Aleksey"
+		}
+	}
+}

@@ -1,0 +1,3 @@
+# Настройки actionlint (https://github.com/rhysd/actionlint).
+# Исключение для файла: paths: {<workflow>: {ignore: [<текст ошибки>]}}.
+paths: {}
