@@ -14,6 +14,11 @@ import "../github.com/wailsapp/wails/v3/internal/eventcreate.js";
 export const LibraryImported = "library:imported";
 
 /**
+ * Name of the custom event "project:closing".
+ */
+export const ProjectClosing = "project:closing";
+
+/**
  * Name of the custom event "settings:changed".
  */
 export const SettingsChanged = "settings:changed";

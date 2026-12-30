@@ -2,7 +2,7 @@
 
 [Русский](README.md)
 
-FrameDuet is designed to combine images into sheets and split sheets into individual images. Add PNG, JPEG or WebP files to the [library](docs/desktop.md#импорт-с-диска) using the file picker or drag and drop. Select an image, add it to the sheet, set the canvas size and background, then [preview and export the PNG](docs/desktop.md#экспорт-листа). Working copies remain available until you close the app. In Settings, you can change the theme and language, open the log folder and check for package updates. Developers can use the [shared editor](docs/development.md#подключение-редактора).
+FrameDuet is designed to combine images into sheets and split sheets into individual images. Add PNG, JPEG or WebP files to the [library](docs/desktop.md#импорт-с-диска) using the file picker or drag and drop. Select an image, add it to the sheet, set the canvas size and background, then [preview and export the PNG](docs/desktop.md#экспорт-листа). [Save the project](docs/desktop.md#проекты-и-восстановление) to move all its sheets with their originals. If the app is interrupted, you can recover a separate draft. In Settings, you can change the theme and language, open the log folder and check for package updates. Developers can use the [shared editor](docs/development.md#подключение-редактора).
 
 The project was created from the [desktop-app-template-go-wails](https://github.com/yarkovaleksei/desktop-app-template-go-wails) template: Go, Wails 3, React and MUI, builds for Linux, Windows and macOS, updates from GitHub Releases.
 
@@ -62,7 +62,7 @@ wails3 task dev
 main.go, desktop.go   entry point and desktop integration
 internal/             app (Wails services), appinfo, settings,
                       repodocs (code map), archtest (repository rules)
-project/              read project documents and original PNG files without Wails
+project/              save projects, recover drafts and access PNG files without Wails
 frontend/             React + MUI: src/ (api, store, pages, i18n, theme), editor/, e2e/, bindings/
 build/                Wails configuration, icons, Linux, Windows and macOS packages
 scripts/              icon (icon generator), smoke-desktop.sh

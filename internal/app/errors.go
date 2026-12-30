@@ -22,6 +22,12 @@ const (
 	CodeExportOriginal       = "export.original"
 	CodeExportPick           = "export.pick-failed"
 	CodeExportWrite          = "export.write-failed"
+	CodeProjectPick          = "project.pick-failed"
+	CodeProjectOpen          = "project.open-failed"
+	CodeProjectSave          = "project.save-failed"
+	CodeProjectFolder        = "project.folder-occupied"
+	CodeProjectDraft         = "project.draft-failed"
+	CodeProjectRecover       = "project.recover-failed"
 )
 
 // toError переводит ошибку ядра в *apperr.Error для фронтенда. Известные

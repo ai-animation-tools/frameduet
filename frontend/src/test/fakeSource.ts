@@ -1,5 +1,6 @@
 // DataSource для тестов: каждый метод — vi.fn с поведением по умолчанию поверх
 // состояния в памяти, события отправляет сам тест через emit*.
+import { emptyDocument } from "../../editor/src";
 import { vi } from "vitest";
 import {
   UpdateFormat,
@@ -44,6 +45,7 @@ export function createFakeSource(
   const broken = init.broken ?? false;
   const update = new Set<(s: UpdateStatus) => void>();
   const imported = new Set<(result: ImportResult) => void>();
+  const closing = new Set<(v: undefined) => void>();
   const changed = new Set<(s: Settings) => void>();
   const view = (): SettingsView => ({ settings: structuredClone(settings), broken });
   const sub =
@@ -61,8 +63,30 @@ export function createFakeSource(
     previousCrash: vi.fn(async (): Promise<Crash | null> => init.crash ?? null),
     reportError: vi.fn(async () => {}),
     openLogFolder: vi.fn(async () => {}),
-    pickImages: vi.fn<DataSource["pickImages"]>(async () => ({ accepted: [], rejected: [] })),
+    pickImages: vi.fn<DataSource["pickImages"]>(async () => ({ accepted: [], rejected: [], generation: 0 })),
     onLibraryImported: vi.fn(sub(imported)),
+    openProject: vi.fn<DataSource["openProject"]>(async () => null),
+    newProject: vi.fn<DataSource["newProject"]>(async () => ({
+      document: emptyDocument(),
+      generation: 1,
+      path: "",
+      originals: [],
+    })),
+    saveProject: vi.fn<DataSource["saveProject"]>(async () => ({
+      path: "/project/project.frameduet",
+      recoveryFailed: false,
+    })),
+    hasProjectDraft: vi.fn(async () => false),
+    writeProjectDraft: vi.fn<DataSource["writeProjectDraft"]>(async () => {}),
+    recoverProject: vi.fn<DataSource["recoverProject"]>(async () => ({
+      document: emptyDocument(),
+      generation: 1,
+      path: "",
+      originals: [],
+    })),
+    discardProjectDraft: vi.fn<DataSource["discardProjectDraft"]>(async () => {}),
+    closeProject: vi.fn<DataSource["closeProject"]>(async () => {}),
+    onProjectClosing: vi.fn(sub(closing)),
     savePNG: vi.fn<DataSource["savePNG"]>(async () => {}),
     getSettings: vi.fn(async () => view()),
     saveSettings: vi.fn(async (s: Settings) => {
@@ -84,6 +108,7 @@ export function createFakeSource(
   return {
     /** Источник: методы — vi.fn, их можно переопределять в тесте. */
     source,
+    emitProjectClosing: () => closing.forEach((cb) => cb(undefined)),
     emitImported: (result: ImportResult) => imported.forEach((cb) => cb(result)),
     emitUpdate: (s: UpdateStatus) => update.forEach((cb) => cb(s)),
     emitSettings: (s: Settings) => changed.forEach((cb) => cb(s)),

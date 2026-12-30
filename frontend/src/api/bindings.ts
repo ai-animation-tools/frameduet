@@ -4,6 +4,7 @@ export {
   AppService,
   ExportService,
   LibraryService,
+  ProjectService,
   SettingsService,
 } from "../../bindings/github.com/ai-animation-tools/frameduet/internal/app";
 export type {
@@ -13,6 +14,8 @@ export type {
   Info,
   ImportResult,
   LibraryItem,
+  ProjectSave,
+  ProjectView,
   SettingsView,
 } from "../../bindings/github.com/ai-animation-tools/frameduet/internal/app";
 export type { Settings, UI } from "../../bindings/github.com/ai-animation-tools/frameduet/internal/settings";
@@ -27,5 +30,10 @@ export type {
   Status as UpdateStatus,
 } from "../../bindings/github.com/yarkovaleksei/go-desktop-kit/updater";
 // Модуль событий заодно регистрирует в рантайме создание данных событий.
-export { LibraryImported, SettingsChanged, UpdateStatus as UpdateStatusEvent } from "../../bindings/events";
+export {
+  LibraryImported,
+  ProjectClosing,
+  SettingsChanged,
+  UpdateStatus as UpdateStatusEvent,
+} from "../../bindings/events";
 export { Browser, Clipboard, Events } from "@wailsio/runtime";

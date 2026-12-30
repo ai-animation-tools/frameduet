@@ -2,6 +2,17 @@ import type { Fit, Rect } from "./geometry.js";
 
 export const documentFormatVersion = 1;
 
+/** Создаёт новый документ версии 1 без листов и материалов. */
+export function emptyDocument(): ProjectDocument {
+  return {
+    formatVersion: documentFormatVersion,
+    originals: [],
+    fragments: [],
+    compositions: [],
+    collections: [],
+  };
+}
+
 export interface Original {
   readonly id: string;
   readonly name: string;

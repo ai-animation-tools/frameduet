@@ -1,8 +1,10 @@
 import { useCallback } from "react";
 import { useLocation } from "react-router-dom";
+import { Box } from "@mui/material";
 import { useTheme } from "@mui/material/styles";
 import { Workspace } from "../../../editor/src";
 import { AppError } from "../../api";
+import { ProjectCommands } from "../../components/ProjectCommands";
 import { useI18n } from "../../i18n";
 import { useApp } from "../../store/context";
 import { useLang } from "../../store/selectors";
@@ -15,6 +17,9 @@ export function HomePage() {
   const language = useLang();
   const { t } = useI18n();
   const { app: theme } = useTheme();
+  const active = pathname === "/";
+  const generation = useApp((s) => s.documentGeneration);
+  const blocked = useApp((s) => !s.ready || s.projectBusy || s.recoveryAvailable || s.projectPrompt !== null);
   const document = useApp((s) => s.document);
   const library = useApp((s) => s.library);
   const importing = useApp((s) => s.importing);
@@ -41,27 +46,33 @@ export function HomePage() {
   );
 
   return (
-    <Workspace
-      active={pathname === "/"}
-      document={document}
-      language={language}
-      theme={theme}
-      editing={{
-        apply,
-        undo,
-        redo,
-        canUndo,
-        canRedo,
-        output: { savePNG: (png) => savePNG(png, t("export.picker.title"), t("export.picker.filename")) },
-      }}
-      library={{
-        busy: importing,
-        imageSource,
-        onPick: () => void pickImages(t("library.picker.title"), t("library.picker.filter")),
-        onDropFiles: dropImages,
-        onImageError: (name) => showError(new AppError("library.read-failed", { name })),
-        dropTargetProps: dropImages ? undefined : nativeDropTarget,
-      }}
-    />
+    <Box sx={{ display: "flex", flexDirection: "column", height: "100%" }}>
+      <ProjectCommands active={active} />
+      <Box inert={blocked} sx={{ flex: 1, minHeight: 0 }}>
+        <Workspace
+          key={generation}
+          active={active && !blocked}
+          document={document}
+          language={language}
+          theme={theme}
+          editing={{
+            apply,
+            undo,
+            redo,
+            canUndo,
+            canRedo,
+            output: { savePNG: (png) => savePNG(png, t("export.picker.title"), t("export.picker.filename")) },
+          }}
+          library={{
+            busy: importing,
+            imageSource,
+            onPick: () => void pickImages(t("library.picker.title"), t("library.picker.filter")),
+            onDropFiles: dropImages,
+            onImageError: (name) => showError(new AppError("library.read-failed", { name })),
+            dropTargetProps: dropImages ? undefined : nativeDropTarget,
+          }}
+        />
+      </Box>
+    </Box>
   );
 }

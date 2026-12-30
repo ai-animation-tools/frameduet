@@ -19,6 +19,7 @@ export {
   decodeDocument,
   DocumentError,
   documentFormatVersion,
+  emptyDocument,
   encodeDocument,
   type Collection,
   type Composition,

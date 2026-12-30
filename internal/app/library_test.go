@@ -106,3 +106,42 @@ func TestLibraryPickAndRead(t *testing.T) {
 		}
 	}
 }
+
+func TestOpenProjectOriginalURL(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "image.png")
+	var data bytes.Buffer
+	if err := png.Encode(&data, image.NewRGBA(image.Rect(0, 0, 1, 1))); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, data.Bytes(), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	// В формате проекта ID задаёт автор файла. Символы URL могут быть частью ID.
+	doc := project.EmptyDocument()
+	doc.Originals = []project.Original{{ID: "page?1#blue", Name: "Blue", Path: "image.png", Width: 1, Height: 1}}
+	encoded, err := project.EncodeDocument(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(dir, "import.frameduet")
+	if err := os.WriteFile(file, encoded, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	library := project.NewWorkingLibrary(t.TempDir())
+	t.Cleanup(func() { _ = library.Close() })
+	service := NewProjectService(ProjectOptions{
+		Session:     project.NewSession(library, t.TempDir()),
+		PickProject: func(_, _ string) (string, error) { return file, nil },
+	})
+	view, err := service.Open(t.Context(), "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	response := httptest.NewRecorder()
+	LibraryAssets(library, slog.Default())(http.NotFoundHandler()).ServeHTTP(response,
+		httptest.NewRequest(http.MethodGet, view.Originals[0].URL, nil))
+	if response.Code != http.StatusOK || !bytes.Equal(response.Body.Bytes(), data.Bytes()) {
+		t.Fatalf("оригинал после открытия: HTTP %d", response.Code)
+	}
+}

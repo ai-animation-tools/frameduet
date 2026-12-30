@@ -59,6 +59,7 @@ export interface ImportFailure {
  * ImportResult перечисляет принятые оригиналы и файлы, которые не удалось принять.
  */
 export interface ImportResult {
+    "generation": number;
     "accepted": LibraryItem[] | null;
     "rejected": ImportFailure[] | null;
 }
@@ -88,6 +89,24 @@ export interface LibraryItem {
     "url": string;
     "mediaType": string;
     "fingerprint": string;
+}
+
+/**
+ * ProjectSave сообщает о завершённой записи. Пустой путь означает отмену диалога.
+ */
+export interface ProjectSave {
+    "path": string;
+    "recoveryFailed": boolean;
+}
+
+/**
+ * ProjectView содержит полный снимок открытого редактором проекта.
+ */
+export interface ProjectView {
+    "document": project$0.Document;
+    "originals": LibraryItem[] | null;
+    "generation": number;
+    "path": string;
 }
 
 /**

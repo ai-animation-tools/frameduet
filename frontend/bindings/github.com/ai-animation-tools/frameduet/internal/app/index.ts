@@ -4,11 +4,13 @@
 import * as AppService from "./appservice.js";
 import * as ExportService from "./exportservice.js";
 import * as LibraryService from "./libraryservice.js";
+import * as ProjectService from "./projectservice.js";
 import * as SettingsService from "./settingsservice.js";
 export {
     AppService,
     ExportService,
     LibraryService,
+    ProjectService,
     SettingsService
 };
 
@@ -20,5 +22,7 @@ export type {
     ImportResult,
     Info,
     LibraryItem,
+    ProjectSave,
+    ProjectView,
     SettingsView
 } from "./models.js";

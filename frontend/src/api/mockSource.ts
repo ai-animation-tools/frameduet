@@ -1,9 +1,18 @@
 // DataSource на данных в памяти: интерфейс без Go — `yarn dev` в браузере и сценарии
 // Playwright. Оригиналы принимаются через браузер, обновление имитируется таймером.
+import { emptyDocument, type ProjectDocument } from "../../editor/src";
 import { AppError } from "./errors";
 import { createMockLibrary } from "./mockLibrary";
 import { Language, Theme, UpdateFormat, UpdateInstall, UpdateState } from "./source";
-import type { DataSource, Info, Settings, SettingsView, Unsubscribe, UpdateStatus } from "./source";
+import type {
+  DataSource,
+  Info,
+  ProjectView,
+  Settings,
+  SettingsView,
+  Unsubscribe,
+  UpdateStatus,
+} from "./source";
 
 /** Начальное состояние моков; всё необязательно. */
 export interface MockOptions {
@@ -188,6 +197,25 @@ export function createMockSource(opts: MockOptions = {}): DataSource {
     download = undefined;
   };
 
+  const library = createMockLibrary();
+  let saved: ProjectView | null = null;
+  let activePath = "";
+  let copies = 0;
+  let draft: ProjectDocument | null = null;
+
+  const replace = (document: ProjectDocument, path: string): ProjectView => {
+    activePath = path;
+    return {
+      document,
+      path,
+      generation: library.startDocument(),
+      originals: document.originals.flatMap(({ id }) => {
+        const item = library.original(id);
+        return item ? [item] : [];
+      }),
+    };
+  };
+
   return {
     info: async () => info,
     frontendReady: async () => {},
@@ -197,8 +225,38 @@ export function createMockSource(opts: MockOptions = {}): DataSource {
     },
     openLogFolder: async () => {},
 
-    ...createMockLibrary(),
+    ...library,
     onLibraryImported: () => () => {},
+    openProject: async () => {
+      if (!saved) return null;
+      draft = null;
+      return replace(saved.document, saved.path);
+    },
+    newProject: async () => {
+      draft = null;
+      return replace(emptyDocument(), "");
+    },
+    saveProject: async (generation, _revision, document, saveAs) => {
+      if (!activePath || saveAs) activePath = `/mock/project-${++copies}/project.frameduet`;
+      saved = { generation, document, path: activePath, originals: [] };
+      draft = null;
+      return { path: activePath, recoveryFailed: false };
+    },
+    hasProjectDraft: async () => draft !== null,
+    writeProjectDraft: async (_generation, _revision, document) => {
+      draft = document;
+    },
+    recoverProject: async () => {
+      if (!draft) throw new AppError("project.recover-failed");
+      return replace(draft, "");
+    },
+    discardProjectDraft: async () => {
+      draft = null;
+    },
+    closeProject: async (_generation, _revision, keepDraft) => {
+      if (!keepDraft) draft = null;
+    },
+    onProjectClosing: () => () => {},
     savePNG: async (png, _title, filename) => {
       const url = URL.createObjectURL(png);
       const download = document.createElement("a");

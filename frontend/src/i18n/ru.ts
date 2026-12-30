@@ -76,6 +76,40 @@ export const ru = {
   "errors.library.pick-failed": "Не удалось открыть диалог выбора изображений.",
   "errors.library.read-failed": "Изображение «{name}» недоступно.",
 
+  "project.commands": "Команды проекта",
+  "project.new": "Новый проект",
+  "project.open": "Открыть проект",
+  "project.save": "Сохранить",
+  "project.saveAs": "Сохранить как…",
+  "project.untitled": "Проект без имени",
+  "project.filter": "Проекты FrameDuet",
+  "project.pickFolder": "Выберите отдельную папку проекта",
+  "project.dirty": "Есть несохранённые изменения",
+  "project.writing": "Запись черновика…",
+  "project.draftReady": "Изменения не сохранены. Черновик готов.",
+  "project.draftFailed": "Черновик не обновлён",
+  "project.working": "Работа с проектом…",
+  "project.unsavedTitle": "Сохранить изменения?",
+  "project.unsavedBody": "В проекте есть несохранённые изменения.",
+  "project.cancel": "Отменить",
+  "project.discard": "Не сохранять",
+  "project.discardDraft": "Отказаться от черновика",
+  "project.recoveryTitle": "Восстановить черновик?",
+  "project.recoveryBody":
+    "Откроется несохранённый проект. Для его сохранения выберите отдельную папку. Если проект уже сохраняли, прежняя версия доступна в её папке.",
+  "project.recover": "Восстановить",
+  "errors.project.pick-failed": "Не удалось открыть диалог выбора проекта или папки.",
+  "errors.project.open-failed":
+    "Не удалось открыть проект. Проверьте файл .frameduet и копии оригиналов в его папке.",
+  "errors.project.save-failed":
+    "Не удалось записать проект. Проверьте свободное место и права доступа к папке.",
+  "errors.project.folder-occupied":
+    "Эта папка занята проектом или служебными данными FrameDuet. Выберите другую папку.",
+  "errors.project.draft-failed":
+    "Не удалось обновить состояние черновика. Проверьте свободное место и доступ к каталогу данных FrameDuet.",
+  "errors.project.recover-failed":
+    "Не удалось прочитать черновик. Сохранённый проект можно открыть из его папки.",
+
   "errors.unknown": "Неизвестная ошибка: {detail}",
   "errors.app.open-log-folder-failed": "Не удалось открыть папку журнала: {detail}",
   "errors.settings.broken": "Файл настроек повреждён: изменения не сохранятся, пока его не исправят",

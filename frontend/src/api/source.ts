@@ -1,12 +1,15 @@
 // DataSource — всё, что интерфейсу нужно от Go. Реализации: wailsSource (привязки
 // в окне) и mockSource (данные в памяти для браузера и сценариев Playwright).
 // Каждый метод отклоняется только с AppError (см. errors.ts).
+import type { ProjectDocument } from "../../editor/src";
 import type { Unsubscribe } from "./events";
 import type {
   Crash,
   FrontendError,
   Info,
   ImportResult as NativeImportResult,
+  ProjectSave,
+  ProjectView as NativeProjectView,
   Settings,
   SettingsView,
   UpdateStatus,
@@ -32,9 +35,15 @@ export type ImportResult = {
   [K in keyof NativeImportResult]: NonNullable<NativeImportResult[K]>;
 };
 
-export function importResult({ accepted, rejected }: NativeImportResult): ImportResult {
-  return { accepted: accepted ?? [], rejected: rejected ?? [] };
+export function importResult({ accepted, rejected, generation }: NativeImportResult): ImportResult {
+  return { accepted: accepted ?? [], rejected: rejected ?? [], generation };
 }
+
+/** Снимок проекта с доступом к оригиналам. */
+export type ProjectView = Omit<NativeProjectView, "document" | "originals"> & {
+  document: ProjectDocument;
+  originals: NonNullable<NativeProjectView["originals"]>;
+};
 
 /** Значения настроек оформления; пустая строка — как в системе. Совпадают с internal/settings. */
 export const Theme = { System: "", Light: "light", Dark: "dark" } as const;
@@ -60,6 +69,22 @@ export interface DataSource {
   /** Освободить ресурсы документа, которыми владеет браузерный источник. */
   releaseLibrary?(): void;
   onLibraryImported(cb: (result: ImportResult) => void): Unsubscribe;
+
+  openProject(title: string, filter: string): Promise<ProjectView | null>;
+  newProject(): Promise<ProjectView>;
+  saveProject(
+    generation: number,
+    revision: number,
+    doc: ProjectDocument,
+    saveAs: boolean,
+    title: string,
+  ): Promise<ProjectSave>;
+  hasProjectDraft(): Promise<boolean>;
+  writeProjectDraft(generation: number, revision: number, doc: ProjectDocument | null): Promise<void>;
+  recoverProject(): Promise<ProjectView>;
+  discardProjectDraft(generation: number, revision: number): Promise<void>;
+  closeProject(generation: number, revision: number, keepDraft: boolean): Promise<void>;
+  onProjectClosing(cb: () => void): Unsubscribe;
 
   /** Экспортировать готовый PNG. Отмена выбора назначения завершается штатно. */
   savePNG(png: Blob, title: string, filename: string): Promise<void>;

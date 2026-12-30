@@ -74,6 +74,40 @@ export const en: Dictionary = {
   "errors.library.pick-failed": "Could not open the image selection dialog.",
   "errors.library.read-failed": "The image “{name}” is unavailable.",
 
+  "project.commands": "Project commands",
+  "project.new": "New project",
+  "project.open": "Open project",
+  "project.save": "Save",
+  "project.saveAs": "Save as…",
+  "project.untitled": "Untitled project",
+  "project.filter": "FrameDuet projects",
+  "project.pickFolder": "Choose a separate project folder",
+  "project.dirty": "Unsaved changes",
+  "project.writing": "Writing recovery draft…",
+  "project.draftReady": "Unsaved changes. Recovery draft ready.",
+  "project.draftFailed": "Recovery draft could not be updated",
+  "project.working": "Working on project…",
+  "project.unsavedTitle": "Save changes?",
+  "project.unsavedBody": "This project has unsaved changes.",
+  "project.cancel": "Cancel",
+  "project.discard": "Don’t save",
+  "project.discardDraft": "Discard draft",
+  "project.recoveryTitle": "Recover draft?",
+  "project.recoveryBody":
+    "This opens an unsaved project. Choose a separate folder to save it. If you saved this project before, the saved version is available in its own folder.",
+  "project.recover": "Recover",
+  "errors.project.pick-failed": "Could not open the project or folder picker.",
+  "errors.project.open-failed":
+    "Could not open the project. Check the .frameduet file and the copied originals in its folder.",
+  "errors.project.save-failed":
+    "Could not save the project. Check available disk space and folder permissions.",
+  "errors.project.folder-occupied":
+    "This folder holds a project or FrameDuet application data. Choose a different folder.",
+  "errors.project.draft-failed":
+    "Could not update the recovery draft. Check available disk space and permissions for the FrameDuet data folder.",
+  "errors.project.recover-failed":
+    "Could not read the draft. You can open the saved project from its folder.",
+
   "errors.unknown": "Unknown error: {detail}",
   "errors.app.open-log-folder-failed": "Could not open the log folder: {detail}",
   "errors.settings.broken": "The settings file is damaged: changes will not be saved until it is fixed",

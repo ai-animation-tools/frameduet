@@ -30,7 +30,7 @@ test("передаёт выбор источнику и хранит библи�
   expect(source.pickImages).toHaveBeenCalledWith("Добавить изображения", "Изображения PNG, JPEG и WebP");
   expect(within(library).getByText("Нет материалов")).toBeVisible();
 
-  source.pickImages.mockResolvedValueOnce({ accepted: [item], rejected: [] });
+  source.pickImages.mockResolvedValueOnce({ accepted: [item], rejected: [], generation: 0 });
   await user.click(button);
   const card = await within(library).findByRole("button", { name: "marks.png" });
   const inspector = screen.getByRole("complementary", { name: "Свойства" });
@@ -46,6 +46,7 @@ test("передаёт выбор источнику и хранит библи�
 
   act(() =>
     emitImported({
+      generation: 0,
       accepted: [],
       rejected: [{ name: "defect.png", code: "library.image-invalid" }],
     }),

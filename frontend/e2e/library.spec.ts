@@ -72,3 +72,33 @@ test("оригинал можно прочитать заново после п�
   });
   expect(bytes).toEqual([...png]);
 });
+
+test("сохранённый проект возвращает лист и библиотеку, отмена сохраняет правки", async ({ page }) => {
+  await page.setViewportSize({ width: 960, height: 600 });
+  await open(page, "/", { lang: "ru", theme: "dark" });
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+  const picker = page.waitForEvent("filechooser");
+  await button("Добавить изображения").click();
+  await (await picker).setFiles({ name: "alpha.png", mimeType: "image/png", buffer: png });
+  await button("alpha.png").click();
+  await button("Добавить на лист").click();
+  const draft = page.getByText("Изменения не сохранены. Черновик готов.");
+  await expect(draft).toBeVisible();
+  await page.keyboard.press("Control+s");
+  await expect(draft).toBeHidden();
+  await button("Новый проект").click();
+  await expect(button("alpha.png")).toHaveCount(0);
+  await button("Открыть проект").click();
+  await expect(button("alpha.png")).toBeVisible();
+  await expect(page.locator("canvas").first()).toBeVisible();
+  await button("Добавить рамку").click();
+  await button("Новый проект").click();
+  const prompt = page.getByRole("dialog", { name: "Сохранить изменения?" });
+  await expect(prompt.getByRole("button", { name: "Отменить" })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(prompt).toBeHidden();
+  await expect(draft).toBeVisible();
+  await button("Отменить").click();
+  await expect(draft).toBeHidden();
+  await expect(button("alpha.png")).toBeVisible();
+});

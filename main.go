@@ -14,9 +14,11 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"sync/atomic"
 	"time"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
+	"github.com/wailsapp/wails/v3/pkg/events"
 	"github.com/yarkovaleksei/go-desktop-kit/appdirs"
 	"github.com/yarkovaleksei/go-desktop-kit/applog"
 	"github.com/yarkovaleksei/go-desktop-kit/smoke"
@@ -122,13 +124,20 @@ func run() int {
 		check = &smokeCheck{result: smoke.New(*smokeReport), log: log}
 	}
 
+	var frontendReady, closeApproved atomic.Bool
+	smokeReady := check.onReady(func() { wailsApp.Quit() })
 	appService := app.NewAppService(app.AppOptions{
-		Version:         version,
-		Format:          format,
-		Dirs:            dirs,
-		Log:             log,
-		Crash:           crash,
-		OnFrontendReady: check.onReady(func() { wailsApp.Quit() }),
+		Version: version,
+		Format:  format,
+		Dirs:    dirs,
+		Log:     log,
+		Crash:   crash,
+		OnFrontendReady: func() {
+			frontendReady.Store(true)
+			if smokeReady != nil {
+				smokeReady()
+			}
+		},
 	})
 	settingsService := app.NewSettingsService(app.SettingsOptions{Store: store, Log: log})
 
@@ -165,11 +174,44 @@ func run() int {
 		},
 	})
 
+	projectService := app.NewProjectService(app.ProjectOptions{
+		Session: project.NewSession(library, filepath.Join(dirs.Data, "recovery")),
+		Log:     log,
+		PickProject: func(title, filter string) (string, error) {
+			return wailsApp.Dialog.OpenFile().
+				AttachToWindow(window).
+				SetTitle(title).
+				AddFilter(filter, "*.frameduet;*.FRAMEDUET").
+				PromptForSingleSelection()
+		},
+		PickDirectory: func(title string) (string, error) {
+			return wailsApp.Dialog.OpenFile().
+				AttachToWindow(window).
+				SetTitle(title).
+				CanChooseFiles(false).
+				CanChooseDirectories(true).
+				CanCreateDirectories(true).
+				PromptForSingleSelection()
+		},
+		FinishClose: func() {
+			closeApproved.Store(true)
+			window.Close()
+		},
+	})
+	requestClose := func() bool {
+		if closeApproved.Load() || !frontendReady.Load() || check != nil {
+			return true
+		}
+		wailsx.Emit(app.EventProjectClosing, true)
+		return false
+	}
+
 	services := []application.Service{
 		application.NewService(appService),
 		application.NewService(settingsService),
 		application.NewService(libraryService),
 		application.NewService(exportService),
+		application.NewService(projectService),
 		application.NewService(updates),
 	}
 	wailsApp = application.New(application.Options{
@@ -178,6 +220,7 @@ func run() int {
 		Icon:        appIcon,
 		Logger:      log,
 		Services:    services,
+		ShouldQuit:  requestClose,
 		Assets: application.AssetOptions{
 			Handler:    application.AssetFileServerFS(assets),
 			Middleware: app.LibraryAssets(library, log),
@@ -221,6 +264,11 @@ func run() int {
 	wailsx.RestoreWindow(wailsApp, &windowOptions, windowFile)
 	window = wailsApp.Window.NewWithOptions(windowOptions)
 	wailsx.TrackWindow(window, windowFile)
+	window.RegisterHook(events.Common.WindowClosing, func(event *application.WindowEvent) {
+		if !requestClose() {
+			event.Cancel()
+		}
+	})
 	app.ReceiveLibraryDrops(session, window, libraryService)
 
 	defer handleSignals(wailsApp, log)()

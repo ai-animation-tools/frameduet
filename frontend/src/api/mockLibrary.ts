@@ -104,12 +104,12 @@ function chooseFiles(title: string): Promise<File[]> {
 
 /** Подменяет работу с диском браузерным диалогом и адресами файлов в памяти вкладки. */
 export function createMockLibrary() {
-  const urls = new Set<string>();
+  const items = new Map<string, LibraryItem>();
   let generation = 0;
 
   async function importFiles(files: File[]): Promise<ImportResult> {
     const current = generation;
-    const result: ImportResult = { accepted: [], rejected: [] };
+    const result: ImportResult = { accepted: [], rejected: [], generation: current };
     for (const file of files) {
       try {
         const item = await decode(file);
@@ -117,17 +117,19 @@ export function createMockLibrary() {
           URL.revokeObjectURL(item.url);
           break;
         }
-        urls.add(item.url);
+        items.set(item.original.id, item);
         result.accepted.push(item);
       } catch (error) {
         const code = error instanceof AppError ? error.code : "library.import-failed";
         result.rejected.push({ name: file.name, code });
       }
     }
-    return generation === current ? result : { accepted: [], rejected: [] };
+    return generation === current ? result : { accepted: [], rejected: [], generation: current };
   }
 
   return {
+    startDocument: () => ++generation,
+    original: (id: string) => items.get(id),
     async pickImages(title: string) {
       const current = generation;
       const files = await chooseFiles(title).catch(() => {
@@ -138,8 +140,8 @@ export function createMockLibrary() {
     dropImages: importFiles,
     releaseLibrary() {
       generation += 1;
-      for (const url of urls) URL.revokeObjectURL(url);
-      urls.clear();
+      for (const item of items.values()) URL.revokeObjectURL(item.url);
+      items.clear();
     },
   };
 }

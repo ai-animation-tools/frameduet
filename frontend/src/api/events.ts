@@ -3,6 +3,7 @@
 import {
   Events,
   LibraryImported,
+  ProjectClosing,
   SettingsChanged,
   UpdateStatusEvent,
   type Settings,
@@ -24,3 +25,6 @@ export const onSettingsChanged = (cb: (s: Settings) => void): Unsubscribe =>
 /** Результат импорта файлов, принятых окном. */
 export const onLibraryImported = (cb: (result: ImportResult) => void): Unsubscribe =>
   Events.On(LibraryImported, (e) => cb(importResult(e.data)));
+
+/** Нативное окно запрашивает решение о закрытии. */
+export const onProjectClosing = (cb: () => void): Unsubscribe => Events.On(ProjectClosing, cb);

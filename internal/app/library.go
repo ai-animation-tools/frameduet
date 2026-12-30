@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -18,12 +19,14 @@ import (
 	"github.com/ai-animation-tools/frameduet/project"
 )
 
-const originalURLPrefix = "/library/originals/"
+// Префикс сегмента сохраняет даже ID «.» и «..» при нормализации URL браузером.
+const originalURLPrefix = "/library/originals/id-"
 
 // ImportResult перечисляет принятые оригиналы и файлы, которые не удалось принять.
 type ImportResult struct {
-	Accepted []LibraryItem   `json:"accepted"`
-	Rejected []ImportFailure `json:"rejected"`
+	Generation int             `json:"generation"`
+	Accepted   []LibraryItem   `json:"accepted"`
+	Rejected   []ImportFailure `json:"rejected"`
 }
 
 // LibraryItem связывает оригинал документа с доступом к его рабочей копии.
@@ -62,18 +65,22 @@ func NewLibraryService(o LibraryOptions) *LibraryService {
 
 // PickImages импортирует выбранные файлы. Отмена возвращает пустой результат.
 func (s *LibraryService) PickImages(ctx context.Context, title, filter string) (ImportResult, error) {
+	generation := s.o.Library.Generation()
 	paths, err := s.o.Pick(title, filter)
 	if err != nil {
 		s.o.Log.Warn("диалог импорта не открыт", "error", err)
 		return ImportResult{}, apperr.Wrap(err, CodeLibraryPick)
 	}
-	return s.importPaths(ctx, paths), nil
+	return s.importPaths(ctx, paths, generation), nil
 }
 
-func (s *LibraryService) importPaths(ctx context.Context, paths []string) ImportResult {
-	var result ImportResult
+func (s *LibraryService) importPaths(ctx context.Context, paths []string, generation int) ImportResult {
+	result := ImportResult{Generation: generation}
 	for _, path := range paths {
-		item, err := s.o.Library.Import(ctx, path)
+		item, err := s.o.Library.ImportInto(ctx, path, generation)
+		if errors.Is(err, project.ErrDocumentReplaced) {
+			break
+		}
 		if err != nil {
 			code := CodeLibraryImport
 			if errors.Is(err, project.ErrImageDecode) {
@@ -83,12 +90,16 @@ func (s *LibraryService) importPaths(ctx context.Context, paths []string) Import
 			result.Rejected = append(result.Rejected, ImportFailure{Code: code, Name: filepath.Base(path)})
 			continue
 		}
-		result.Accepted = append(result.Accepted, LibraryItem{
-			Original: item.Original, URL: originalURLPrefix + item.ID,
-			MediaType: item.MediaType, Fingerprint: item.Fingerprint,
-		})
+		result.Accepted = append(result.Accepted, libraryItem(item))
 	}
 	return wire.Fill(result)
+}
+
+func libraryItem(item project.ImportedOriginal) LibraryItem {
+	return LibraryItem{
+		Original: item.Original, URL: originalURLPrefix + url.PathEscape(item.ID),
+		MediaType: item.MediaType, Fingerprint: item.Fingerprint,
+	}
 }
 
 // ReceiveLibraryDrops принимает только файлы, сброшенные в отмеченную область библиотеки.
@@ -98,7 +109,7 @@ func ReceiveLibraryDrops(ctx context.Context, window *application.WebviewWindow,
 		if drop == nil || drop.ElementID != "library-file-drop" {
 			return
 		}
-		result := service.importPaths(ctx, event.Context().DroppedFiles())
+		result := service.importPaths(ctx, event.Context().DroppedFiles(), service.o.Library.Generation())
 		wailsx.Emit(EventLibraryImported, result)
 	})
 }

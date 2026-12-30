@@ -14,7 +14,11 @@ const EventSettingsChanged = "settings:changed"
 // EventLibraryImported сообщает о результате импорта перетащенных файлов.
 const EventLibraryImported = "library:imported"
 
+// EventProjectClosing запрашивает решение о закрытии рабочего документа.
+const EventProjectClosing = "project:closing"
+
 func init() {
+	application.RegisterEvent[bool](EventProjectClosing)
 	application.RegisterEvent[ImportResult](EventLibraryImported)
 	application.RegisterEvent[settings.Settings](EventSettingsChanged)
 }

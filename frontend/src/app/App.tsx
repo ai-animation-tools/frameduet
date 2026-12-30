@@ -2,6 +2,7 @@
 import { CssBaseline, ThemeProvider } from "@mui/material";
 import { useEffect, useRef } from "react";
 import { HashRouter, Navigate, Route, Routes } from "react-router-dom";
+import { ProjectDialogs } from "../components/ProjectCommands";
 import type { DataSource } from "../api";
 import { I18nProvider } from "../i18n";
 import { HomePage } from "../pages/HomePage";
@@ -42,6 +43,7 @@ function Themed({ source }: { source: DataSource }) {
               </Routes>
             </Shell>
           </HashRouter>
+          <ProjectDialogs />
           <ReportReady source={source} />
         </ErrorBoundary>
       </ThemeProvider>

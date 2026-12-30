@@ -2,12 +2,7 @@
 // в окне — wailsSource, в браузере — mockSource, в тестах — fakeSource.
 // Стор держит снимки настроек и обновлений Go, а также открытый документ
 // редактора и адреса принятых оригиналов.
-import {
-  DocumentEditor,
-  documentFormatVersion,
-  type DocumentChange,
-  type ProjectDocument,
-} from "../../editor/src";
+import { DocumentEditor, emptyDocument, type DocumentChange, type ProjectDocument } from "../../editor/src";
 import { createStore, type StoreApi } from "zustand/vanilla";
 import {
   AppError,
@@ -20,6 +15,7 @@ import {
   type Info,
   type ImportResult,
   type LibraryItem,
+  type ProjectView,
   type Settings,
   type Unsubscribe,
   type UpdateStatus,
@@ -31,6 +27,14 @@ export interface ErrorNotice {
   id: number;
   code: string;
   params: Record<string, string>;
+}
+
+export type ProjectCommand = "new" | "open" | "close";
+
+export interface ProjectLabels {
+  openTitle: string;
+  openFilter: string;
+  saveTitle: string;
 }
 
 export interface AppState {
@@ -45,6 +49,18 @@ export interface AppState {
   update: UpdateStatus | null;
   notice: ErrorNotice | null;
   document: ProjectDocument;
+  documentGeneration: number;
+  projectPath: string;
+  projectDirty: boolean;
+  projectBusy: boolean;
+  projectPrompt: ProjectCommand | null;
+  recoveryAvailable: boolean;
+  draftStatus: "idle" | "writing" | "ready" | "failed";
+  closeRequested: boolean;
+  saveProject(saveAs: boolean, title: string): Promise<void>;
+  requestProject(command: ProjectCommand, labels: ProjectLabels): Promise<void>;
+  resolveProject(choice: "save" | "discard" | "cancel", labels: ProjectLabels): Promise<void>;
+  resolveRecovery(recover: boolean): Promise<void>;
   canUndo: boolean;
   canRedo: boolean;
   applyDocument(change: DocumentChange): void;
@@ -93,14 +109,9 @@ export function createAppStore(source: DataSource): AppStore {
   let unsubscribe: Unsubscribe[] = [];
   let noticeId = 0;
   let documentGeneration = 0;
+  let revision = 0;
+  let draftTimer: ReturnType<typeof setTimeout> | undefined;
   let pendingImports = 0;
-  const emptyDocument = (): ProjectDocument => ({
-    formatVersion: documentFormatVersion,
-    originals: [],
-    fragments: [],
-    compositions: [],
-    collections: [],
-  });
   let editor = new DocumentEditor(emptyDocument());
 
   const unsubscribeAll = () => {
@@ -148,9 +159,93 @@ export function createAppStore(source: DataSource): AppStore {
       document: editor.document,
       canUndo: editor.canUndo,
       canRedo: editor.canRedo,
+      projectDirty: editor.dirty,
     });
 
-    const acceptImport = ({ accepted, rejected }: ImportResult) => {
+    const changedDocument = () => {
+      revision += 1;
+      const changed = revision;
+      const generation = documentGeneration;
+      const snapshot = editor.dirty ? editor.committedDocument : null;
+      clearTimeout(draftTimer);
+      set({ ...editorState(), draftStatus: snapshot ? "writing" : "idle" });
+      // Последовательность коротких команд заменяется одним завершённым снимком.
+      draftTimer = setTimeout(() => {
+        source.writeProjectDraft(generation, changed, snapshot).then(
+          () => {
+            if (generation === documentGeneration && changed === revision && editor.dirty) {
+              set({ draftStatus: "ready" });
+            }
+          },
+          (err: unknown) => {
+            if (generation === documentGeneration && changed === revision) {
+              set({ draftStatus: "failed" });
+              showError(err);
+            }
+          },
+        );
+      }, 250);
+    };
+
+    const replaceDocument = (view: ProjectView, recovered = false) => {
+      clearTimeout(draftTimer);
+      revision = 0;
+      documentGeneration = view.generation;
+      editor = new DocumentEditor(view.document);
+      if (recovered) editor.markSaved(emptyDocument());
+      set({
+        ...editorState(),
+        documentGeneration,
+        library: new Map(view.originals.map((item) => [item.original.id, item])),
+        projectPath: view.path,
+        draftStatus: recovered ? "ready" : "idle",
+        recoveryAvailable: false,
+      });
+    };
+
+    const save = async (saveAs: boolean, title: string) => {
+      const current = editor.committedDocument;
+      const saved = await source.saveProject(documentGeneration, revision, current, saveAs, title);
+      if (!saved.path) return false;
+      editor.markSaved(current);
+      if (!editor.dirty) clearTimeout(draftTimer);
+      set({
+        ...editorState(),
+        projectPath: saved.path,
+        ...(!editor.dirty && { draftStatus: "idle" as const }),
+      });
+      if (saved.recoveryFailed) showError(new AppError("project.draft-failed"));
+      return !editor.dirty;
+    };
+
+    const projectAction = async (action: () => Promise<void>) => {
+      if (get().projectBusy || get().importing) return;
+      set({ projectBusy: true });
+      try {
+        await run(action);
+      } finally {
+        set({ projectBusy: false });
+      }
+    };
+
+    const perform = async (command: ProjectCommand, labels: ProjectLabels) => {
+      switch (command) {
+        case "close":
+          await source.closeProject(documentGeneration, revision, get().recoveryAvailable);
+          break;
+        case "open": {
+          const view = await source.openProject(labels.openTitle, labels.openFilter);
+          if (view) replaceDocument(view);
+          break;
+        }
+        case "new":
+          replaceDocument(await source.newProject());
+          break;
+      }
+    };
+
+    const acceptImport = ({ accepted, rejected, generation }: ImportResult) => {
+      if (generation !== documentGeneration) return;
       if (accepted.length > 0) {
         const library = new Map(get().library);
         for (const item of accepted) library.set(item.original.id, item);
@@ -158,7 +253,8 @@ export function createAppStore(source: DataSource): AppStore {
           ...current,
           originals: [...current.originals, ...accepted.map((item) => item.original)],
         }));
-        set({ library, ...editorState() });
+        set({ library });
+        changedDocument();
       }
       const failure = rejected[0];
       if (failure) showError(new AppError(failure.code, { name: failure.name }));
@@ -200,14 +296,51 @@ export function createAppStore(source: DataSource): AppStore {
       update: null,
       notice: null,
       ...editorState(),
+      documentGeneration,
+      projectPath: "",
+      projectBusy: false,
+      projectPrompt: null,
+      recoveryAvailable: false,
+      draftStatus: "idle",
+      closeRequested: false,
+      saveProject: (saveAs, title) =>
+        projectAction(async () => {
+          if (!get().recoveryAvailable && !get().projectPrompt) await save(saveAs, title);
+        }),
+      async requestProject(command, labels) {
+        const { projectBusy, importing, projectPrompt, recoveryAvailable } = get();
+        if (projectBusy || importing) return;
+        set({ closeRequested: false });
+        if (projectPrompt || (recoveryAvailable && command !== "close")) return;
+        if (editor.dirty) set({ projectPrompt: command });
+        else await projectAction(() => perform(command, labels));
+      },
+      async resolveProject(choice, labels) {
+        const command = get().projectPrompt;
+        set({ projectPrompt: null });
+        if (!command || choice === "cancel") return;
+        await projectAction(async () => {
+          if (choice !== "save" || (await save(false, labels.saveTitle))) {
+            await perform(command, labels);
+          }
+        });
+      },
+      resolveRecovery: (recover) =>
+        projectAction(async () => {
+          if (recover) replaceDocument(await source.recoverProject(), true);
+          else {
+            await source.discardProjectDraft(documentGeneration, revision);
+            set({ recoveryAvailable: false });
+          }
+        }),
       applyDocument: (change) => {
-        if (editor.apply(change)) set(editorState());
+        if (!get().projectBusy && editor.apply(change)) changedDocument();
       },
       undoDocument: () => {
-        if (editor.undo()) set(editorState());
+        if (!get().projectBusy && editor.undo()) changedDocument();
       },
       redoDocument: () => {
-        if (editor.redo()) set(editorState());
+        if (!get().projectBusy && editor.redo()) changedDocument();
       },
       async savePNG(png, title, filename) {
         let saved = false;
@@ -220,22 +353,29 @@ export function createAppStore(source: DataSource): AppStore {
       library: new Map(),
       importing: false,
       async pickImages(title, filter) {
-        if (!get().importing) await importImages(() => source.pickImages(title, filter));
+        if (!get().projectBusy && !get().importing)
+          await importImages(() => source.pickImages(title, filter));
       },
-      dropImages: dropImages && ((files) => importImages(() => dropImages(files))),
+      dropImages:
+        dropImages &&
+        (async (files) => {
+          if (!get().projectBusy) await importImages(() => dropImages(files));
+        }),
 
       async init() {
         unsubscribeAll();
         unsubscribe = [
           source.onUpdateStatus(applyStatus),
           source.onLibraryImported(acceptImport),
+          source.onProjectClosing(() => set({ closeRequested: true })),
           source.onSettingsChanged((settings) => set({ settings })),
         ];
-        const [info, view, update, crash] = await Promise.allSettled([
+        const [info, view, update, crash, recovery] = await Promise.allSettled([
           source.info(),
           source.getSettings(),
           source.updateStatus(),
           source.previousCrash(),
+          source.hasProjectDraft(),
         ]);
         if (info.status === "fulfilled") set({ info: info.value });
         else showError(info.reason);
@@ -246,6 +386,8 @@ export function createAppStore(source: DataSource): AppStore {
         else showError(update.reason);
         // Отметка о прошлом сбое не главное: её ошибку не показываем.
         if (crash.status === "fulfilled") set({ previousCrash: crash.value });
+        if (recovery.status === "fulfilled") set({ recoveryAvailable: recovery.value });
+        else showError(recovery.reason);
         set({ ready: true });
       },
 
@@ -253,6 +395,7 @@ export function createAppStore(source: DataSource): AppStore {
         unsubscribeAll();
         documentGeneration += 1;
         pendingImports = 0;
+        clearTimeout(draftTimer);
         source.releaseLibrary?.();
         editor = new DocumentEditor(emptyDocument());
         set({ library: new Map(), ...editorState(), importing: false });

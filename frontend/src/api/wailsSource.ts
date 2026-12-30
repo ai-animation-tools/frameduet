@@ -5,12 +5,15 @@ import {
   Clipboard,
   ExportService,
   LibraryService,
+  ProjectService,
   SettingsService,
   UpdatesService,
 } from "./bindings";
-import { call } from "./errors";
-import { onLibraryImported, onSettingsChanged, onUpdateStatus } from "./events";
-import { importResult, type DataSource } from "./source";
+import { AppError, call } from "./errors";
+import { onLibraryImported, onProjectClosing, onSettingsChanged, onUpdateStatus } from "./events";
+import { decodeDocument, encodeDocument } from "../../editor/src";
+import type { ProjectView as NativeProjectView } from "./bindings";
+import { importResult, type DataSource, type ProjectView } from "./source";
 
 function pngBytes(png: Blob): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -24,6 +27,15 @@ function pngBytes(png: Blob): Promise<string> {
   });
 }
 
+function projectView(view: NativeProjectView | null): ProjectView {
+  if (!view) throw new AppError("project.open-failed");
+  return {
+    ...view,
+    document: decodeDocument(JSON.stringify(view.document)),
+    originals: view.originals ?? [],
+  };
+}
+
 export const wailsSource: DataSource = {
   info: () => call(() => AppService.Info()),
   frontendReady: () => call(() => AppService.FrontendReady()),
@@ -33,6 +45,20 @@ export const wailsSource: DataSource = {
 
   pickImages: (title, filter) => call(() => LibraryService.PickImages(title, filter)).then(importResult),
   onLibraryImported,
+  openProject: (title, filter) =>
+    call(() => ProjectService.Open(title, filter)).then((view) => view && projectView(view)),
+  newProject: () => call(() => ProjectService.NewDocument()).then(projectView),
+  saveProject: (generation, revision, doc, saveAs, title) =>
+    call(() => ProjectService.Save(generation, revision, encodeDocument(doc), saveAs, title)),
+  hasProjectDraft: () => call(() => ProjectService.HasDraft()),
+  writeProjectDraft: (generation, revision, doc) =>
+    call(() => ProjectService.WriteDraft(generation, revision, doc ? encodeDocument(doc) : "")),
+  recoverProject: () => call(() => ProjectService.Recover()).then(projectView),
+  discardProjectDraft: (generation, revision) =>
+    call(() => ProjectService.DiscardDraft(generation, revision)),
+  closeProject: (generation, revision, keepDraft) =>
+    call(() => ProjectService.Close(generation, revision, keepDraft)),
+  onProjectClosing,
   savePNG: (png, title, filename) =>
     call(async () => ExportService.SavePNG(await pngBytes(png), title, filename)),
 
