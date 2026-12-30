@@ -49,7 +49,7 @@ test("библиотека импортирует файлы, сохраняет
   await add.click();
   await (await cancel).setFiles([]);
   await expect(add).toBeEnabled();
-  await expect(library.getByRole("button")).toHaveCount(3);
+  await expect(library.getByRole("button", { name: /\.png$/ })).toHaveCount(2);
   await expect(card).toHaveAttribute("aria-pressed", "true");
 });
 

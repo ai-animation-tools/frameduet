@@ -2,7 +2,12 @@
 // в окне — wailsSource, в браузере — mockSource, в тестах — fakeSource.
 // Стор держит снимки настроек и обновлений Go, а также открытый документ
 // редактора и адреса принятых оригиналов.
-import { DocumentEditor, documentFormatVersion, type ProjectDocument } from "../../editor/src";
+import {
+  DocumentEditor,
+  documentFormatVersion,
+  type DocumentChange,
+  type ProjectDocument,
+} from "../../editor/src";
 import { createStore, type StoreApi } from "zustand/vanilla";
 import {
   AppError,
@@ -40,6 +45,12 @@ export interface AppState {
   update: UpdateStatus | null;
   notice: ErrorNotice | null;
   document: ProjectDocument;
+  canUndo: boolean;
+  canRedo: boolean;
+  applyDocument(change: DocumentChange): void;
+  undoDocument(): void;
+  redoDocument(): void;
+  savePNG(png: Blob, title: string, filename: string): Promise<boolean>;
   library: ReadonlyMap<string, LibraryItem>;
   importing: boolean;
   pickImages(title: string, filter: string): Promise<void>;
@@ -133,6 +144,12 @@ export function createAppStore(source: DataSource): AppStore {
       }
     };
 
+    const editorState = () => ({
+      document: editor.document,
+      canUndo: editor.canUndo,
+      canRedo: editor.canRedo,
+    });
+
     const acceptImport = ({ accepted, rejected }: ImportResult) => {
       if (accepted.length > 0) {
         const library = new Map(get().library);
@@ -141,7 +158,7 @@ export function createAppStore(source: DataSource): AppStore {
           ...current,
           originals: [...current.originals, ...accepted.map((item) => item.original)],
         }));
-        set({ library, document: editor.document });
+        set({ library, ...editorState() });
       }
       const failure = rejected[0];
       if (failure) showError(new AppError(failure.code, { name: failure.name }));
@@ -182,7 +199,24 @@ export function createAppStore(source: DataSource): AppStore {
       settingsBroken: false,
       update: null,
       notice: null,
-      document: editor.document,
+      ...editorState(),
+      applyDocument: (change) => {
+        if (editor.apply(change)) set(editorState());
+      },
+      undoDocument: () => {
+        if (editor.undo()) set(editorState());
+      },
+      redoDocument: () => {
+        if (editor.redo()) set(editorState());
+      },
+      async savePNG(png, title, filename) {
+        let saved = false;
+        await run(async () => {
+          await source.savePNG(png, title, filename);
+          saved = true;
+        });
+        return saved;
+      },
       library: new Map(),
       importing: false,
       async pickImages(title, filter) {
@@ -221,7 +255,7 @@ export function createAppStore(source: DataSource): AppStore {
         pendingImports = 0;
         source.releaseLibrary?.();
         editor = new DocumentEditor(emptyDocument());
-        set({ library: new Map(), document: editor.document, importing: false });
+        set({ library: new Map(), ...editorState(), importing: false });
       },
 
       setTheme: (theme) => {

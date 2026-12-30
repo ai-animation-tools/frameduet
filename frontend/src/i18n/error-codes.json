@@ -1,5 +1,9 @@
 [
   "app.open-log-folder-failed",
+  "export.extension",
+  "export.original",
+  "export.pick-failed",
+  "export.write-failed",
   "library.image-invalid",
   "library.import-failed",
   "library.pick-failed",

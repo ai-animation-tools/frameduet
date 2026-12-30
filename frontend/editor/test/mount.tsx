@@ -6,11 +6,16 @@ const params = new URLSearchParams(location.search);
 const language = params.get("lang") === "ru" ? "ru" : "en";
 const mode = params.get("theme") === "dark" ? "dark" : "light";
 document.documentElement.lang = language;
-createRoot(document.getElementById("root")!).render(
-  <ThemeProvider theme={createTheme({ palette: { mode } })}>
-    <CssBaseline />
-    <Box sx={{ p: 2 }}>
-      <EditorFixture language={language} />
-    </Box>
-  </ThemeProvider>,
-);
+const root = createRoot(document.getElementById("root")!);
+if (params.has("sheet")) {
+  const { SheetFixture } = await import("./SheetFixture.js");
+  root.render(<SheetFixture language={language} />);
+} else
+  root.render(
+    <ThemeProvider theme={createTheme({ palette: { mode } })}>
+      <CssBaseline />
+      <Box sx={{ p: 2 }}>
+        <EditorFixture language={language} />
+      </Box>
+    </ThemeProvider>,
+  );

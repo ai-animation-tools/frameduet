@@ -18,6 +18,10 @@ const (
 	CodeLibraryImport        = "library.import-failed"
 	CodeLibraryImage         = "library.image-invalid"
 	CodeLibraryRead          = "library.read-failed"
+	CodeExportExtension      = "export.extension"
+	CodeExportOriginal       = "export.original"
+	CodeExportPick           = "export.pick-failed"
+	CodeExportWrite          = "export.write-failed"
 )
 
 // toError переводит ошибку ядра в *apperr.Error для фронтенда. Известные

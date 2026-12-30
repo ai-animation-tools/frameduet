@@ -2,6 +2,7 @@
 // пакетов Go живут только здесь; остальной код берёт привязки через DataSource.
 export {
   AppService,
+  ExportService,
   LibraryService,
   SettingsService,
 } from "../../bindings/github.com/ai-animation-tools/frameduet/internal/app";

@@ -1,6 +1,19 @@
-import { useId, useState, type CSSProperties, type DragEvent, type HTMLAttributes } from "react";
+import {
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type CSSProperties,
+  type DragEvent,
+  type HTMLAttributes,
+} from "react";
 import type { Original, ProjectDocument } from "./document.js";
 import { messages } from "./messages.js";
+import type { DocumentChange } from "./history.js";
+import { changeSheet, placeOriginal, resizeSheet } from "./sheet.js";
+import { SheetControls } from "./SheetControls.js";
+import { SheetSurface, type SheetOutput } from "./SheetSurface.js";
+import type { WorkspaceImage } from "./sheetImages.js";
 
 const modes = ["assemble", "slice"] as const;
 
@@ -9,15 +22,21 @@ const subtitleStyle: CSSProperties = { margin: 0, fontSize: "0.875rem", fontWeig
 
 type WorkspaceTheme = Record<"bg" | "paper" | "line" | "text" | "muted" | "primary" | "onPrimary", string>;
 
-interface WorkspaceImage {
-  url: string;
-  orientation?: "from-image" | "none";
+export interface WorkspaceEditing {
+  /** Применяет команду синхронно к актуальному снимку редактора. */
+  apply: (change: DocumentChange) => void;
+  undo: () => void;
+  redo: () => void;
+  canUndo: boolean;
+  canRedo: boolean;
+  output?: SheetOutput;
 }
 
 export interface WorkspaceProps {
   document: ProjectDocument;
   language: keyof typeof messages;
   theme: WorkspaceTheme;
+  editing?: WorkspaceEditing;
   library?: {
     imageSource: (id: string) => WorkspaceImage | undefined;
     onPick: () => void;
@@ -90,11 +109,17 @@ function LibrarySection({
 }
 
 /** Общая компоновка редактора. Режим и открытые панели не входят в документ. */
-export function Workspace({ document, language, theme, library }: WorkspaceProps) {
+export function Workspace({ document, language, theme, library, editing }: WorkspaceProps) {
   const [mode, setMode] = useState<(typeof modes)[number]>("assemble");
   const [libraryOpen, setLibraryOpen] = useState(true);
   const [inspectorOpen, setInspectorOpen] = useState(true);
   const [selectedId, setSelectedId] = useState<string>();
+  const [selectedFrameId, selectFrame] = useState<string>();
+  const [noSpace, setNoSpace] = useState(false);
+  const [full, setFull] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
+  const sheet = document.compositions[0];
+  const selectedFrame = sheet?.frames.find(({ id }) => id === selectedFrameId);
   const selected = document.originals.find((item) => item.id === selectedId);
   const selectedImage = selected && library?.imageSource(selected.id);
   const generatedLibraryId = useId();
@@ -122,13 +147,57 @@ export function Workspace({ document, language, theme, library }: WorkspaceProps
     fontSize: "0.875rem",
   };
 
+  useEffect(() => {
+    const current = root.current;
+    const update = () => setFull(window.document.fullscreenElement === current);
+    window.document.addEventListener("fullscreenchange", update);
+    return () => window.document.removeEventListener("fullscreenchange", update);
+  }, []);
+
+  useEffect(() => {
+    if (!full) return;
+    function leave(event: KeyboardEvent) {
+      if (event.key === "Escape" && window.document.fullscreenElement === null) setFull(false);
+    }
+    window.document.addEventListener("keydown", leave);
+    return () => window.document.removeEventListener("keydown", leave);
+  }, [full]);
+
+  function toggleFull() {
+    const current = root.current;
+    if (full) {
+      if (window.document.fullscreenElement === current) void window.document.exitFullscreen();
+      else setFull(false);
+    } else if (current?.requestFullscreen) {
+      void current.requestFullscreen().catch(() => setFull(true));
+    } else {
+      setFull(true);
+    }
+  }
+
+  function placeSelected() {
+    if (!selected || !editing) return;
+    let placed: { frameId?: string } = {};
+    editing.apply((current) => {
+      const original = current.originals.find(({ id }) => id === selected.id);
+      if (!original) return current;
+      const next = placeOriginal(current, original, t("firstSheet"), selectedFrame?.id);
+      placed = next;
+      return next.document;
+    });
+    setNoSpace(placed.frameId === undefined);
+    if (placed.frameId) selectFrame(placed.frameId);
+  }
+
   return (
     <div
+      ref={root}
       lang={language}
       onDragOver={preventFileNavigation}
       onDrop={preventFileNavigation}
       style={{
         height: "100%",
+        ...(full && { position: "fixed", inset: 0, zIndex: 2 }),
         display: "grid",
         gridTemplateRows: "auto minmax(0, 1fr)",
         color: theme.text,
@@ -260,7 +329,10 @@ export function Workspace({ document, language, theme, library }: WorkspaceProps
                           type="button"
                           title={original.name}
                           aria-pressed={selectedId === original.id}
-                          onClick={() => setSelectedId(original.id)}
+                          onClick={() => {
+                            setSelectedId(original.id);
+                            setNoSpace(false);
+                          }}
                           style={{
                             ...buttonStyle,
                             display: "flex",
@@ -287,6 +359,12 @@ export function Workspace({ document, language, theme, library }: WorkspaceProps
                   })}
                 </ul>
               )}
+              {editing && selected && mode === "assemble" && (
+                <button type="button" style={buttonStyle} onClick={placeSelected}>
+                  {t("placeImage")}
+                </button>
+              )}
+              {noSpace && mode === "assemble" && <p role="status">{t("noSpace")}</p>}
               {document.fragments.length > 0 && (
                 <ul style={{ margin: 0, paddingInlineStart: 20 }}>
                   {document.fragments.map((item) => (
@@ -299,18 +377,47 @@ export function Workspace({ document, language, theme, library }: WorkspaceProps
         </aside>
         <section
           aria-label={t("workspaceCanvas")}
-          style={{
-            display: "grid",
-            placeItems: "center",
-            margin: 16,
-            padding: 16,
-            border: `1px dashed ${theme.line}`,
-            borderRadius: 8,
-            color: theme.muted,
-            textAlign: "center",
-          }}
+          style={{ display: "grid", gridTemplateRows: "minmax(0, 1fr)", minWidth: 0, minHeight: 0 }}
         >
-          <p role="status">{t(mode === "assemble" ? "noComposition" : "noSheet")}</p>
+          {sheet && mode === "assemble" ? (
+            <div style={{ display: "grid", gridTemplateRows: "auto minmax(0, 1fr) auto", minHeight: 0 }}>
+              <SheetSurface
+                document={document}
+                sheet={sheet}
+                palette={theme}
+                button={buttonStyle}
+                t={t}
+                imageSource={library?.imageSource}
+                output={editing?.output}
+                selectedId={selectedFrame?.id}
+                select={(frame) => selectFrame(frame?.id)}
+                toggleFull={toggleFull}
+                full={full}
+              />
+            </div>
+          ) : (
+            <div
+              style={{
+                display: "grid",
+                placeItems: "center",
+                margin: 16,
+                padding: 16,
+                border: `1px dashed ${theme.line}`,
+                borderRadius: 8,
+                color: theme.muted,
+                textAlign: "center",
+              }}
+            >
+              <div>
+                <p role="status">{t(mode === "assemble" ? "noComposition" : "noSheet")}</p>
+                {full && (
+                  <button type="button" style={buttonStyle} onClick={toggleFull}>
+                    {t("exitFullView")}
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
         </section>
         <aside
           id={inspectorId}
@@ -319,6 +426,50 @@ export function Workspace({ document, language, theme, library }: WorkspaceProps
           style={{ ...panelStyle, borderInlineStart: line }}
         >
           <h2 style={titleStyle}>{t("inspector")}</h2>
+          {editing && mode === "assemble" && (sheet || editing.canRedo) && (
+            <div style={{ display: "grid", gap: 8, marginTop: 16 }}>
+              <div style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>
+                <button
+                  type="button"
+                  style={buttonStyle}
+                  disabled={!editing.canUndo}
+                  onClick={() => {
+                    setNoSpace(false);
+                    editing.undo();
+                  }}
+                >
+                  {t("undo")}
+                </button>
+                <button type="button" style={buttonStyle} disabled={!editing.canRedo} onClick={editing.redo}>
+                  {t("redo")}
+                </button>
+              </div>
+              {sheet && (
+                <SheetControls
+                  canvas={sheet.canvas}
+                  button={buttonStyle}
+                  t={t}
+                  onSize={(size) =>
+                    editing.apply(changeSheet(sheet.id, (current) => resizeSheet(current, size)))
+                  }
+                  onBackground={(background) =>
+                    editing.apply(
+                      changeSheet(sheet.id, (current) =>
+                        current.canvas.background === background
+                          ? current
+                          : { ...current, canvas: { ...current.canvas, background } },
+                      ),
+                    )
+                  }
+                />
+              )}
+              {selectedFrame && (
+                <p role="status" style={{ margin: 0 }}>
+                  {t(selectedFrame.content === null ? "emptyFrame" : "chosenFrame")}
+                </p>
+              )}
+            </div>
+          )}
           {selected ? (
             <div style={{ display: "grid", gap: 8, marginTop: 16 }}>
               {selectedImage && library && (
@@ -336,7 +487,7 @@ export function Workspace({ document, language, theme, library }: WorkspaceProps
               </p>
             </div>
           ) : (
-            <p style={{ margin: "16px 0 0", color: theme.muted }}>{t("noSelection")}</p>
+            !selectedFrame && <p style={{ margin: "16px 0 0", color: theme.muted }}>{t("noSelection")}</p>
           )}
         </aside>
       </div>

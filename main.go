@@ -154,10 +154,22 @@ func run() int {
 		},
 	})
 
+	exportService := app.NewExportService(app.ExportOptions{
+		Library: library, Log: log,
+		Pick: func(title, filename string) (string, error) {
+			dialog := wailsApp.Dialog.SaveFile()
+			dialog.SetOptions(&application.SaveFileDialogOptions{
+				Title: title, Filename: filename, Window: window, CanCreateDirectories: true,
+			})
+			return dialog.AddFilter("PNG", "*.png;*.PNG").PromptForSingleSelection()
+		},
+	})
+
 	services := []application.Service{
 		application.NewService(appService),
 		application.NewService(settingsService),
 		application.NewService(libraryService),
+		application.NewService(exportService),
 		application.NewService(updates),
 	}
 	wailsApp = application.New(application.Options{

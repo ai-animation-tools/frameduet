@@ -63,6 +63,7 @@ export function createFakeSource(
     openLogFolder: vi.fn(async () => {}),
     pickImages: vi.fn<DataSource["pickImages"]>(async () => ({ accepted: [], rejected: [] })),
     onLibraryImported: vi.fn(sub(imported)),
+    savePNG: vi.fn<DataSource["savePNG"]>(async () => {}),
     getSettings: vi.fn(async () => view()),
     saveSettings: vi.fn(async (s: Settings) => {
       settings = structuredClone(s);

@@ -62,6 +62,12 @@ export const ru = {
   "crash.previous": "Прошлый сеанс, начатый {at}, завершился неожиданно.",
   "crash.previousUnknown": "Прошлый сеанс завершился неожиданно.",
 
+  "export.picker.title": "Экспорт PNG",
+  "export.picker.filename": "Лист.png",
+  "errors.export.extension": "Укажите имя файла с расширением .png.",
+  "errors.export.original": "Этот файл — оригинал из библиотеки. Выберите другое имя для экспорта.",
+  "errors.export.pick-failed": "Не удалось открыть диалог выбора файла для экспорта.",
+  "errors.export.write-failed": "Не удалось записать PNG. Проверьте назначение и права доступа.",
   "library.picker.title": "Добавить изображения",
   "library.picker.filter": "Изображения PNG, JPEG и WebP",
   "errors.library.image-invalid":

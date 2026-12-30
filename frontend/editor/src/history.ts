@@ -35,6 +35,14 @@ export class DocumentEditor {
     return this.current;
   }
 
+  get canUndo(): boolean {
+    return this.past.length > 0;
+  }
+
+  get canRedo(): boolean {
+    return this.future.length > 0;
+  }
+
   get dirty(): boolean {
     return this.current !== this.saved;
   }

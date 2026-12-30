@@ -199,6 +199,14 @@ export function createMockSource(opts: MockOptions = {}): DataSource {
 
     ...createMockLibrary(),
     onLibraryImported: () => () => {},
+    savePNG: async (png, _title, filename) => {
+      const url = URL.createObjectURL(png);
+      const download = document.createElement("a");
+      download.href = url;
+      download.download = filename;
+      download.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    },
 
     getSettings: async () => view(),
     saveSettings: async (s) => {

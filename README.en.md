@@ -2,7 +2,7 @@
 
 [Русский](README.md)
 
-FrameDuet is designed to combine images into sheets and split sheets into individual images. The app opens an empty workspace with modes for assembling and slicing sheets. You can add PNG, JPEG and WebP files to the [library](docs/desktop.md#импорт-с-диска) using the file picker or drag and drop. Working copies remain available until you close the app. In Settings, you can change the theme and language, open the log folder and check for package updates. Developers can use the [editor component](docs/development.md#подключение-редактора) to move a single frame, adjust its crop and export a PNG.
+FrameDuet is designed to combine images into sheets and split sheets into individual images. Add PNG, JPEG or WebP files to the [library](docs/desktop.md#импорт-с-диска) using the file picker or drag and drop. Select an image, add it to the sheet, set the canvas size and background, then [preview and export the PNG](docs/desktop.md#экспорт-листа). Working copies remain available until you close the app. In Settings, you can change the theme and language, open the log folder and check for package updates. Developers can use the [shared editor](docs/development.md#подключение-редактора).
 
 The project was created from the [desktop-app-template-go-wails](https://github.com/yarkovaleksei/desktop-app-template-go-wails) template: Go, Wails 3, React and MUI, builds for Linux, Windows and macOS, updates from GitHub Releases.
 

@@ -32,12 +32,13 @@ type ImportedOriginal struct {
 
 // WorkingLibrary владеет временными копиями оригиналов одного открытого документа.
 type WorkingLibrary struct {
-	cacheDir string
-	importMu sync.Mutex
-	mu       sync.RWMutex
-	dir      string
-	closed   bool
-	items    map[string]ImportedOriginal
+	cacheDir      string
+	importMu      sync.Mutex
+	mu            sync.RWMutex
+	dir           string
+	closed        bool
+	items         map[string]ImportedOriginal
+	originalFiles []os.FileInfo
 }
 
 // NewWorkingLibrary создаёт библиотеку. Каталог для копий выделяется при первом импорте.
@@ -55,12 +56,13 @@ func (l *WorkingLibrary) Import(ctx context.Context, path string) (ImportedOrigi
 	if err := l.prepare(); err != nil {
 		return ImportedOriginal{}, err
 	}
-	item, err := l.copyOriginal(ctx, path)
+	item, info, err := l.copyOriginal(ctx, path)
 	if err != nil {
 		return ImportedOriginal{}, fmt.Errorf("принять оригинал %q: %w", path, err)
 	}
 	l.mu.Lock()
 	l.items[item.ID] = item
+	l.originalFiles = append(l.originalFiles, info)
 	l.mu.Unlock()
 	return item, nil
 }
@@ -89,45 +91,50 @@ func (l *WorkingLibrary) prepare() error {
 	return nil
 }
 
-func (l *WorkingLibrary) copyOriginal(ctx context.Context, path string) (ImportedOriginal, error) {
+func (l *WorkingLibrary) copyOriginal(ctx context.Context, path string) (ImportedOriginal, os.FileInfo, error) {
 	stat, err := os.Stat(path)
 	if err != nil {
-		return ImportedOriginal{}, fmt.Errorf("проверить файл: %w", err)
+		return ImportedOriginal{}, nil, fmt.Errorf("проверить файл: %w", err)
 	}
 	if !stat.Mode().IsRegular() {
-		return ImportedOriginal{}, fmt.Errorf("выбран не обычный файл: %w", ErrImageDecode)
+		return ImportedOriginal{}, nil, fmt.Errorf("выбран не обычный файл: %w", ErrImageDecode)
 	}
 	original, err := os.Open(path)
 	if err != nil {
-		return ImportedOriginal{}, fmt.Errorf("открыть файл: %w", err)
+		return ImportedOriginal{}, nil, fmt.Errorf("открыть файл: %w", err)
 	}
 	defer original.Close()
 
+	info, err := original.Stat()
+	if err != nil {
+		return ImportedOriginal{}, nil, fmt.Errorf("проверить открытый оригинал: %w", err)
+	}
+
 	copyFile, err := os.CreateTemp(l.dir, ".import-*")
 	if err != nil {
-		return ImportedOriginal{}, fmt.Errorf("подготовить копию: %w", err)
+		return ImportedOriginal{}, nil, fmt.Errorf("подготовить копию: %w", err)
 	}
 	defer os.Remove(copyFile.Name())
 	defer copyFile.Close()
 
 	hash := sha256.New()
 	if _, err := io.Copy(io.MultiWriter(copyFile, hash), importReader{ctx, original}); err != nil {
-		return ImportedOriginal{}, fmt.Errorf("скопировать файл: %w", err)
+		return ImportedOriginal{}, nil, fmt.Errorf("скопировать файл: %w", err)
 	}
 	width, height, format, err := inspectImage(copyFile)
 	if err != nil {
-		return ImportedOriginal{}, err
+		return ImportedOriginal{}, nil, err
 	}
 	if err := ctx.Err(); err != nil {
-		return ImportedOriginal{}, err
+		return ImportedOriginal{}, nil, err
 	}
 	if err := copyFile.Close(); err != nil {
-		return ImportedOriginal{}, fmt.Errorf("закрыть копию: %w", err)
+		return ImportedOriginal{}, nil, fmt.Errorf("закрыть копию: %w", err)
 	}
 	id := rand.Text()
 	relativePath := "originals/" + id + "." + format
 	if err := os.Rename(copyFile.Name(), filepath.Join(l.dir, filepath.FromSlash(relativePath))); err != nil {
-		return ImportedOriginal{}, fmt.Errorf("разместить копию: %w", err)
+		return ImportedOriginal{}, nil, fmt.Errorf("разместить копию: %w", err)
 	}
 	return ImportedOriginal{
 		Original: Original{
@@ -135,7 +142,7 @@ func (l *WorkingLibrary) copyOriginal(ctx context.Context, path string) (Importe
 			Width: float64(width), Height: float64(height),
 		},
 		MediaType: "image/" + format, Fingerprint: fmt.Sprintf("%x", hash.Sum(nil)),
-	}, nil
+	}, info, nil
 }
 
 func inspectImage(file *os.File) (width, height int, format string, err error) {
@@ -209,6 +216,7 @@ func (l *WorkingLibrary) Close() error {
 	defer l.mu.Unlock()
 	l.closed = true
 	clear(l.items)
+	l.originalFiles = nil
 	if l.dir != "" {
 		if err := os.RemoveAll(l.dir); err != nil {
 			return fmt.Errorf("удалить рабочую библиотеку: %w", err)

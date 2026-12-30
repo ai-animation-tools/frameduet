@@ -60,6 +60,12 @@ export const en: Dictionary = {
   "crash.previous": "The previous session, started {at}, ended unexpectedly.",
   "crash.previousUnknown": "The previous session ended unexpectedly.",
 
+  "export.picker.title": "Export PNG",
+  "export.picker.filename": "Sheet.png",
+  "errors.export.extension": "Choose a filename with the .png extension.",
+  "errors.export.original": "This file is a library original. Choose a different name for the export.",
+  "errors.export.pick-failed": "Could not open the export destination dialog.",
+  "errors.export.write-failed": "Could not write the PNG. Check the destination and file permissions.",
   "library.picker.title": "Add images",
   "library.picker.filter": "PNG, JPEG and WebP images",
   "errors.library.image-invalid":

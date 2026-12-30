@@ -61,6 +61,9 @@ export interface DataSource {
   releaseLibrary?(): void;
   onLibraryImported(cb: (result: ImportResult) => void): Unsubscribe;
 
+  /** Экспортировать готовый PNG. Отмена выбора назначения завершается штатно. */
+  savePNG(png: Blob, title: string, filename: string): Promise<void>;
+
   /** Текущие настройки и признак испорченного файла. */
   getSettings(): Promise<SettingsView>;
   /** Проверить и сохранить настройки; после сохранения приходит onSettingsChanged. */
