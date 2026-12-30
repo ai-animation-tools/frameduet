@@ -1,12 +1,13 @@
 // DataSource — всё, что интерфейсу нужно от Go. Реализации: wailsSource (привязки
 // в окне) и mockSource (данные в памяти для браузера и сценариев Playwright).
 // Каждый метод отклоняется только с AppError (см. errors.ts).
-import type { ProjectDocument } from "../../editor/src";
+import type { ProjectDocument, SliceExportResult, SlicePNG } from "../../editor/src";
 import type { Unsubscribe } from "./events";
 import type {
   Crash,
   FrontendError,
   Info,
+  PNGExportLabels,
   ImportResult as NativeImportResult,
   ProjectSave,
   ProjectView as NativeProjectView,
@@ -23,6 +24,7 @@ export type {
   FrontendError,
   Info,
   LibraryItem,
+  PNGExportLabels,
   Settings,
   SettingsView,
   UI,
@@ -88,6 +90,8 @@ export interface DataSource {
 
   /** Экспортировать готовый PNG. Отмена выбора назначения завершается штатно. */
   savePNG(png: Blob, title: string, filename: string): Promise<void>;
+  /** Сохранить вырезы отдельными файлами и сообщить итог по каждому PNG. */
+  savePNGs(files: readonly SlicePNG[], labels: PNGExportLabels): Promise<SliceExportResult>;
 
   /** Текущие настройки и признак испорченного файла. */
   getSettings(): Promise<SettingsView>;

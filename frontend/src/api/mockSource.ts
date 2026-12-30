@@ -33,6 +33,15 @@ export interface MockOptions {
 
 const VERSION = "v1.0.0";
 
+function downloadPNG(png: Blob, filename: string) {
+  const url = URL.createObjectURL(png);
+  const download = document.createElement("a");
+  download.href = url;
+  download.download = filename;
+  download.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 const PACKAGE_SIZE = 48 * 1024 * 1024;
 const DOWNLOAD_STEPS = 5;
 
@@ -257,13 +266,10 @@ export function createMockSource(opts: MockOptions = {}): DataSource {
       if (!keepDraft) draft = null;
     },
     onProjectClosing: () => () => {},
-    savePNG: async (png, _title, filename) => {
-      const url = URL.createObjectURL(png);
-      const download = document.createElement("a");
-      download.href = url;
-      download.download = filename;
-      download.click();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    savePNG: async (png, _title, filename) => downloadPNG(png, filename),
+    savePNGs: async (files) => {
+      for (const { png, name } of files) downloadPNG(png, name);
+      return { canceled: false, written: files.map(({ name }) => name), failed: [] };
     },
 
     getSettings: async () => view(),

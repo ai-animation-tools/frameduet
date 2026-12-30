@@ -5,7 +5,7 @@ import { useTheme } from "@mui/material/styles";
 import { Workspace } from "../../../editor/src";
 import { AppError } from "../../api";
 import { ProjectCommands } from "../../components/ProjectCommands";
-import { useI18n } from "../../i18n";
+import { errorText, useI18n } from "../../i18n";
 import { useApp } from "../../store/context";
 import { useLang } from "../../store/selectors";
 
@@ -32,6 +32,7 @@ export function HomePage() {
   const canUndo = useApp((s) => s.canUndo);
   const canRedo = useApp((s) => s.canRedo);
   const savePNG = useApp((s) => s.savePNG);
+  const savePNGs = useApp((s) => s.savePNGs);
   const imageSource = useCallback(
     (id: string) => {
       const item = library.get(id);
@@ -62,6 +63,16 @@ export function HomePage() {
             canUndo,
             canRedo,
             output: { savePNG: (png) => savePNG(png, t("export.picker.title"), t("export.picker.filename")) },
+            sliceOutput: {
+              savePNGs: (files) =>
+                savePNGs(files, {
+                  title: t("export.regions.title"),
+                  conflict: t("export.regions.conflict"),
+                  replace: t("export.regions.replace"),
+                  cancel: t("project.cancel"),
+                }),
+              failureText: (code) => errorText(t, { code }),
+            },
           }}
           library={{
             busy: importing,

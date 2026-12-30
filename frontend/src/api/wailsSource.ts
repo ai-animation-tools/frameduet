@@ -61,6 +61,13 @@ export const wailsSource: DataSource = {
   onProjectClosing,
   savePNG: (png, title, filename) =>
     call(async () => ExportService.SavePNG(await pngBytes(png), title, filename)),
+  savePNGs: (files, labels) =>
+    call(async () => {
+      const inputs = [];
+      for (const { name, png } of files) inputs.push({ name, data: await pngBytes(png) });
+      const { canceled, written, failed } = await ExportService.SavePNGs(inputs, labels);
+      return { canceled, written: written ?? [], failed: failed ?? [] };
+    }),
 
   getSettings: () => call(() => SettingsService.Get()),
   saveSettings: (s) => call(() => SettingsService.Save(s)),

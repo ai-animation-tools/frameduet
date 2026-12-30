@@ -22,6 +22,9 @@ export type {
     ImportResult,
     Info,
     LibraryItem,
+    PNGExportFailure,
+    PNGExportLabels,
+    PNGExportResult,
     ProjectSave,
     ProjectView,
     SettingsView

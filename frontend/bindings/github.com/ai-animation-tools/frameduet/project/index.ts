@@ -10,6 +10,7 @@ export type {
     Frame,
     FrameContent,
     Original,
+    PNGFile,
     Rect,
     Reference
 } from "./models.js";

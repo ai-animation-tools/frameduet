@@ -64,6 +64,9 @@ export const ru = {
 
   "export.picker.title": "Экспорт PNG",
   "export.picker.filename": "Лист.png",
+  "export.regions.title": "Экспорт областей в PNG",
+  "export.regions.conflict": "Файлы с такими именами уже есть в папке. Заменить их?",
+  "export.regions.replace": "Заменить файлы",
   "errors.export.extension": "Укажите имя файла с расширением .png.",
   "errors.export.original": "Этот файл — оригинал из библиотеки. Выберите другое имя для экспорта.",
   "errors.export.pick-failed": "Не удалось открыть диалог выбора файла для экспорта.",

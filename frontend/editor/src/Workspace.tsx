@@ -39,6 +39,10 @@ import type { MaterialTarget } from "./SheetCanvas.js";
 import { SheetControls } from "./SheetControls.js";
 import { SheetSurface, type SheetOutput } from "./SheetSurface.js";
 import type { WorkspaceImage } from "./sheetImages.js";
+import { SliceControls } from "./SliceControls.js";
+import type { SliceOutput } from "./SliceExport.js";
+import { SliceSurface } from "./SliceSurface.js";
+import { useSlice } from "./slice.js";
 
 const modes = ["assemble", "slice"] as const;
 
@@ -55,6 +59,7 @@ export interface WorkspaceEditing {
   canUndo: boolean;
   canRedo: boolean;
   output?: SheetOutput;
+  sliceOutput?: SliceOutput;
 }
 
 export interface WorkspaceProps {
@@ -176,6 +181,8 @@ export function Workspace({ document, language, theme, library, editing, active 
   const area = material && sourceArea(document, material);
   const selected = area?.fragment ?? area?.original;
   const selectedImage = !area?.fragment && area && library?.imageSource(area.original.id);
+  const sliceOriginal = area?.original ?? document.originals[0];
+  const slice = useSlice(sliceOriginal);
   const generatedLibraryId = useId();
   const libraryId = library?.dropTargetProps?.id ?? generatedLibraryId;
   const inspectorId = useId();
@@ -375,16 +382,22 @@ export function Workspace({ document, language, theme, library, editing, active 
     if (
       !active ||
       !editing ||
-      mode !== "assemble" ||
       event.defaultPrevented ||
       !(event.target instanceof Element) ||
       event.target.closest("input, textarea, select, [contenteditable], dialog")
     )
       return;
+    if (mode === "slice" && slice && event.key === "Delete") {
+      event.preventDefault();
+      slice.deleteSelected();
+      return;
+    }
     const mod = event.ctrlKey || event.metaKey;
     if (mod && !event.altKey && (event.code === "KeyZ" || event.code === "KeyY")) {
       event.preventDefault();
-      history(event.code === "KeyY" || event.shiftKey ? "redo" : "undo");
+      const direction = event.code === "KeyY" || event.shiftKey ? "redo" : "undo";
+      if (mode === "slice") slice?.history(direction);
+      else history(direction);
     }
   }
 
@@ -440,7 +453,10 @@ export function Workspace({ document, language, theme, library, editing, active 
                 background: mode === value ? theme.primary : theme.paper,
               }}
               onClick={() => {
-                if (value !== mode) cancelEdits();
+                if (value !== mode) {
+                  cancelEdits();
+                  slice?.cancel();
+                }
                 setMode(value);
               }}
             >
@@ -666,6 +682,24 @@ export function Workspace({ document, language, theme, library, editing, active 
                 full={full}
               />
             </div>
+          ) : mode === "slice" && sliceOriginal && slice ? (
+            <SliceSurface
+              key={sliceOriginal.id}
+              active={active}
+              original={sliceOriginal}
+              fragment={area?.fragment}
+              source={library?.imageSource(sliceOriginal.id)}
+              markup={slice}
+              editing={!!editing}
+              palette={theme}
+              button={buttonStyle}
+              t={t}
+              full={full}
+              toggleFull={toggleFull}
+              snap={snap}
+              toggleSnap={() => setSnap((value) => !value)}
+              output={editing?.sliceOutput}
+            />
           ) : (
             <div
               style={{
@@ -770,7 +804,21 @@ export function Workspace({ document, language, theme, library, editing, active 
               )}
             </div>
           )}
-          {selected && area ? (
+          {mode === "slice" && sliceOriginal && slice ? (
+            <div style={{ marginTop: 16 }}>
+              <p style={{ margin: 0 }}>{sliceOriginal.name}</p>
+              {editing && (
+                <SliceControls
+                  key={sliceOriginal.id}
+                  active={active}
+                  markup={slice}
+                  apply={editing.apply}
+                  button={buttonStyle}
+                  t={t}
+                />
+              )}
+            </div>
+          ) : selected && area ? (
             <div style={{ display: "grid", gap: 8, marginTop: 16 }}>
               {selectedImage && library && (
                 <MaterialImage

@@ -2,7 +2,13 @@
 // в окне — wailsSource, в браузере — mockSource, в тестах — fakeSource.
 // Стор держит снимки настроек и обновлений Go, а также открытый документ
 // редактора и адреса принятых оригиналов.
-import { DocumentEditor, emptyDocument, type DocumentChange, type ProjectDocument } from "../../editor/src";
+import {
+  DocumentEditor,
+  emptyDocument,
+  type DocumentChange,
+  type ProjectDocument,
+  type SliceExportResult,
+} from "../../editor/src";
 import { createStore, type StoreApi } from "zustand/vanilla";
 import {
   AppError,
@@ -67,6 +73,7 @@ export interface AppState {
   undoDocument(): void;
   redoDocument(): void;
   savePNG(png: Blob, title: string, filename: string): Promise<boolean>;
+  savePNGs(...args: Parameters<DataSource["savePNGs"]>): Promise<SliceExportResult | false>;
   library: ReadonlyMap<string, LibraryItem>;
   importing: boolean;
   pickImages(title: string, filter: string): Promise<void>;
@@ -349,6 +356,13 @@ export function createAppStore(source: DataSource): AppStore {
           saved = true;
         });
         return saved;
+      },
+      async savePNGs(files, labels) {
+        let result: SliceExportResult | false = false;
+        await run(async () => {
+          result = await source.savePNGs(files, labels);
+        });
+        return result;
       },
       library: new Map(),
       importing: false,

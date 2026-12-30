@@ -88,6 +88,11 @@ export function createFakeSource(
     closeProject: vi.fn<DataSource["closeProject"]>(async () => {}),
     onProjectClosing: vi.fn(sub(closing)),
     savePNG: vi.fn<DataSource["savePNG"]>(async () => {}),
+    savePNGs: vi.fn<DataSource["savePNGs"]>(async (files) => ({
+      canceled: false,
+      written: files.map(({ name }) => name),
+      failed: [],
+    })),
     getSettings: vi.fn(async () => view()),
     saveSettings: vi.fn(async (s: Settings) => {
       settings = structuredClone(s);

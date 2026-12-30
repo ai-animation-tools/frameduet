@@ -62,6 +62,9 @@ export const en: Dictionary = {
 
   "export.picker.title": "Export PNG",
   "export.picker.filename": "Sheet.png",
+  "export.regions.title": "Export regions as PNG",
+  "export.regions.conflict": "Files with these names already exist in the folder. Replace them?",
+  "export.regions.replace": "Replace files",
   "errors.export.extension": "Choose a filename with the .png extension.",
   "errors.export.original": "This file is a library original. Choose a different name for the export.",
   "errors.export.pick-failed": "Could not open the export destination dialog.",

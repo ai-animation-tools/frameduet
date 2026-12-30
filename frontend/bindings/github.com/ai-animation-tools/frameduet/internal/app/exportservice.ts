@@ -10,9 +10,24 @@
 // @ts-ignore: Unused imports
 import { Call as $Call, CancellablePromise as $CancellablePromise } from "@wailsio/runtime";
 
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
+import * as project$0 from "../../project/models.js";
+
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
+import * as $models from "./models.js";
+
 /**
  * SavePNG предлагает назначение и записывает PNG. Отмена не пишет на диск.
  */
 export function SavePNG(data: string | null, title: string, filename: string): $CancellablePromise<void> {
     return $Call.ByID(65312814, data, title, filename);
+}
+
+/**
+ * SavePNGs предлагает выбрать папку, подтвердить замену и получить итог по файлам.
+ */
+export function SavePNGs(files: project$0.PNGFile[] | null, labels: $models.PNGExportLabels): $CancellablePromise<$models.PNGExportResult> {
+    return $Call.ByID(2111560295, files, labels);
 }

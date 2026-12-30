@@ -14,6 +14,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"sync/atomic"
 	"time"
 
@@ -163,6 +164,15 @@ func run() int {
 		},
 	})
 
+	pickDirectory := func(title string) (string, error) {
+		return wailsApp.Dialog.OpenFile().
+			AttachToWindow(window).
+			SetTitle(title).
+			CanChooseFiles(false).
+			CanChooseDirectories(true).
+			CanCreateDirectories(true).
+			PromptForSingleSelection()
+	}
 	exportService := app.NewExportService(app.ExportOptions{
 		Library: library, Log: log,
 		Pick: func(title, filename string) (string, error) {
@@ -171,6 +181,23 @@ func run() int {
 				Title: title, Filename: filename, Window: window, CanCreateDirectories: true,
 			})
 			return dialog.AddFilter("PNG", "*.png;*.PNG").PromptForSingleSelection()
+		},
+		PickDirectory: pickDirectory,
+		ConfirmReplace: func(ctx context.Context, labels app.PNGExportLabels, conflicts []string) bool {
+			choice := make(chan bool, 1)
+			dialog := wailsApp.Dialog.Question().
+				AttachToWindow(window).
+				SetTitle(labels.Title).
+				SetMessage(labels.Conflict + "\n\n" + strings.Join(conflicts, "\n"))
+			dialog.AddButton(labels.Replace).OnClick(func() { choice <- true })
+			dialog.AddButton(labels.Cancel).SetAsDefault().SetAsCancel().OnClick(func() { choice <- false })
+			dialog.Show()
+			select {
+			case replace := <-choice:
+				return replace
+			case <-ctx.Done():
+				return false
+			}
 		},
 	})
 
@@ -184,15 +211,7 @@ func run() int {
 				AddFilter(filter, "*.frameduet;*.FRAMEDUET").
 				PromptForSingleSelection()
 		},
-		PickDirectory: func(title string) (string, error) {
-			return wailsApp.Dialog.OpenFile().
-				AttachToWindow(window).
-				SetTitle(title).
-				CanChooseFiles(false).
-				CanChooseDirectories(true).
-				CanCreateDirectories(true).
-				PromptForSingleSelection()
-		},
+		PickDirectory: pickDirectory,
 		FinishClose: func() {
 			closeApproved.Store(true)
 			window.Close()

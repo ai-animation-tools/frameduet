@@ -1,4 +1,4 @@
-import { sourceArea, type Composition, type ProjectDocument } from "./document.js";
+import { sourceArea, type Composition, type Original, type ProjectDocument } from "./document.js";
 import {
   resolveFrameGeometry,
   roundPixelBounds,
@@ -14,6 +14,12 @@ interface Layer {
   destination: Rect;
   frame: Readonly<Rect>;
   fragment?: Readonly<Rect>;
+}
+
+/** Показывает ориентированный оригинал единым слоем в его исходных координатах. */
+export function wholeImageLayers(original: Original): Layer[] {
+  const rect = { x: 0, y: 0, width: original.width, height: original.height };
+  return [{ id: original.id, source: rect, destination: rect, frame: rect }];
 }
 
 /** Раскладка слоёв в координатах полотна, общая для экрана и PNG. */
@@ -123,6 +129,22 @@ export async function encodeSheet(
     output.width = 0;
     output.height = 0;
   }
+}
+
+/** Кодирует область исходными пикселями и прозрачностью отдельно от разметки. */
+export function encodeRegion(
+  originalId: string,
+  rect: Readonly<Rect>,
+  images: ReadonlyMap<string, CanvasImageSource>,
+) {
+  const source = roundPixelBounds(rect);
+  const { width, height } = source;
+  const destination = { x: 0, y: 0, width, height };
+  return encodeSheet(
+    { width, height, background: null },
+    [{ id: originalId, source, destination, frame: destination }],
+    images,
+  );
 }
 
 export function fitViewport(canvas: Size, area: Size): Viewport {

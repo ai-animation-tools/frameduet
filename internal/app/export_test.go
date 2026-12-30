@@ -2,17 +2,104 @@ package app
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"image"
 	"image/color"
 	"image/png"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"github.com/ai-animation-tools/frameduet/project"
 	"github.com/yarkovaleksei/go-desktop-kit/apperr"
 )
+
+func TestSavePNGs(t *testing.T) {
+	dir := t.TempDir()
+	library := project.NewWorkingLibrary(dir)
+	t.Cleanup(func() {
+		if err := library.Close(); err != nil {
+			t.Error(err)
+		}
+	})
+	output := markerPNG(t, 6)
+	original := markerPNG(t, 2)
+	put := func(name string, data []byte) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(dir, name), data, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	check := func(name string, expected []byte) {
+		t.Helper()
+		got, err := os.ReadFile(filepath.Join(dir, name))
+		if err != nil || !bytes.Equal(got, expected) {
+			t.Fatalf("файл %q: содержимое не совпадает, ошибка %v", name, err)
+		}
+	}
+
+	put("original.png", original)
+	if _, err := library.Import(t.Context(), filepath.Join(dir, "original.png")); err != nil {
+		t.Fatal(err)
+	}
+	put("overwritten.png", original)
+	if err := os.Mkdir(filepath.Join(dir, "blocked.png"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	files := []project.PNGFile{
+		{Name: "new.png", Data: output},
+		{Name: "overwritten.png", Data: output},
+		{Name: "blocked.png", Data: output},
+		{Name: "original.png", Data: output},
+		{Name: "last.png", Data: output},
+	}
+	labels := PNGExportLabels{Title: "Папка экспорта"}
+	chosen := ""
+	proceed := false
+	confirmations := 0
+	service := NewExportService(ExportOptions{
+		Library: library,
+		PickDirectory: func(title string) (string, error) {
+			if title != labels.Title {
+				t.Fatalf("заголовок: %q", title)
+			}
+			return chosen, nil
+		},
+		ConfirmReplace: func(_ context.Context, given PNGExportLabels, conflicts []string) bool {
+			confirmations++
+			if given != labels || !slices.Equal(conflicts, []string{"overwritten.png", "original.png"}) {
+				t.Fatalf("подтверждение: %+v, %v", given, conflicts)
+			}
+			check("overwritten.png", original)
+			if _, err := os.Stat(filepath.Join(dir, "new.png")); !errors.Is(err, os.ErrNotExist) {
+				t.Fatalf("запись началась до подтверждения: %v", err)
+			}
+			return proceed
+		},
+	})
+	result, err := service.SavePNGs(t.Context(), files, labels)
+	if err != nil || !result.Canceled || confirmations != 0 {
+		t.Fatalf("отмена выбора папки: %+v, %v", result, err)
+	}
+	chosen = dir
+	result, err = service.SavePNGs(t.Context(), files, labels)
+	if err != nil || !result.Canceled || confirmations != 1 || len(result.Written) != 0 || len(result.Failed) != 0 {
+		t.Fatalf("отказ от замены: %+v, %v", result, err)
+	}
+	check("overwritten.png", original)
+	proceed = true
+	result, err = service.SavePNGs(t.Context(), files, labels)
+	if err != nil || result.Canceled || confirmations != 2 || !slices.Equal(result.Written, []string{"new.png", "overwritten.png", "last.png"}) ||
+		!slices.Equal(result.Failed, []PNGExportFailure{{Name: "blocked.png", Code: CodeExportWrite}, {Name: "original.png", Code: CodeExportOriginal}}) {
+		t.Fatalf("частичная запись: %+v, %v", result, err)
+	}
+	for _, name := range result.Written {
+		check(name, output)
+	}
+	check("original.png", original)
+}
 
 func markerPNG(t *testing.T, width int) []byte {
 	t.Helper()

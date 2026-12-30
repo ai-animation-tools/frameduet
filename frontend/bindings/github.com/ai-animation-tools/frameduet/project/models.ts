@@ -81,6 +81,14 @@ export interface Original {
 }
 
 /**
+ * PNGFile содержит подготовленный растр и простое имя файла в выбранном каталоге.
+ */
+export interface PNGFile {
+    "name": string;
+    "data": string | null;
+}
+
+/**
  * Rect задаёт положение и размер в пикселях своей системы координат.
  */
 export interface Rect {

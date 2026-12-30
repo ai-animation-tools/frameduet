@@ -85,6 +85,73 @@ export function withRect(frame: Frame, rect: Readonly<Rect>): Frame {
     : { ...frame, rect };
 }
 
+function snapCandidates(sheet: Composition, axis: keyof Point, grid: boolean, except?: string) {
+  const length = axis === "x" ? "width" : "height";
+  const bound = sheet.canvas[length];
+  return [
+    0,
+    bound / 2,
+    bound,
+    ...(grid ? gridLines(bound, axis) : []),
+    ...sheet.frames
+      .filter(({ id }) => id !== except)
+      .flatMap(({ rect }) => [rect[axis], rect[axis] + rect[length] / 2, rect[axis] + rect[length]]),
+  ];
+}
+
+function snapPosition(
+  requested: number,
+  min: number,
+  limit: number,
+  candidates: readonly number[],
+  offsets: readonly number[],
+  tolerance: number,
+) {
+  let closest = tolerance;
+  let adjusted = requested;
+  let guide: number | undefined;
+  for (const candidate of candidates) {
+    for (const offset of offsets) {
+      const snapped = candidate - offset;
+      const distance = Math.abs(snapped - requested);
+      if (snapped >= min && snapped <= limit && distance < closest) {
+        closest = distance;
+        adjusted = snapped;
+        guide = candidate;
+      }
+    }
+  }
+  return { adjusted, guide };
+}
+
+/** Удерживает обе точки нового выреза внутри неподвижного оригинала. */
+export function drawRegion(
+  sheet: Composition,
+  start: Point,
+  end: Point,
+  scale: number,
+  snap: boolean,
+  grid: boolean,
+) {
+  const axis = (key: keyof Point, limit: number) => {
+    const candidates = snap ? snapCandidates(sheet, key, grid) : [];
+    const position = (point: Point) =>
+      snapPosition(clamp(point[key], 0, limit), 0, limit, candidates, [0], snapRadius / scale);
+    return [position(start), position(end)] as const;
+  };
+  const [left, right] = axis("x", sheet.canvas.width);
+  const [top, bottom] = axis("y", sheet.canvas.height);
+  return {
+    rect: {
+      x: Math.min(left.adjusted, right.adjusted),
+      y: Math.min(top.adjusted, bottom.adjusted),
+      width: Math.abs(left.adjusted - right.adjusted),
+      height: Math.abs(top.adjusted - bottom.adjusted),
+    },
+    guides: { x: right.guide, y: bottom.guide },
+  };
+}
+
 function motionAxis(
   start: number,
   length: number,
@@ -103,21 +170,7 @@ function motionAxis(
   const origin = edge === 1 ? end : start;
   const requested = clamp(origin + delta, min, limit);
   const offsets = moving ? [0, length / 2, length] : [0];
-  let closest = tolerance;
-  let adjusted = requested;
-  let guide: number | undefined;
-
-  for (const candidate of candidates) {
-    for (const offset of offsets) {
-      const snapped = candidate - offset;
-      const distance = Math.abs(snapped - requested);
-      if (snapped >= min && snapped <= limit && distance < closest) {
-        closest = distance;
-        adjusted = snapped;
-        guide = candidate;
-      }
-    }
-  }
+  const { adjusted, guide } = snapPosition(requested, min, limit, candidates, offsets, tolerance);
 
   return {
     start: edge === 1 ? start : adjusted,
@@ -138,21 +191,7 @@ export function moveFrame(
 ): { rect: Rect; guides: Guides } {
   const { canvas } = sheet;
   const [horizontal, vertical] = grip ? grips[grip] : [];
-  const others = snap ? sheet.frames.filter(({ id }) => id !== frame.id) : [];
-  const candidates = (axis: "x" | "y", length: "width" | "height") =>
-    snap
-      ? [
-          0,
-          canvas[length] / 2,
-          canvas[length],
-          ...(grid ? gridLines(canvas[length], axis) : []),
-          ...others.flatMap(({ rect }) => [
-            rect[axis],
-            rect[axis] + rect[length] / 2,
-            rect[axis] + rect[length],
-          ]),
-        ]
-      : [];
+  const candidates = (axis: keyof Point) => (snap ? snapCandidates(sheet, axis, grid, frame.id) : []);
 
   const { rect } = frame;
   const x = motionAxis(
@@ -161,7 +200,7 @@ export function moveFrame(
     canvas.width,
     delta.x,
     horizontal,
-    candidates("x", "width"),
+    candidates("x"),
     snapRadius / scale,
   );
   const y = motionAxis(
@@ -170,7 +209,7 @@ export function moveFrame(
     canvas.height,
     delta.y,
     vertical,
-    candidates("y", "height"),
+    candidates("y"),
     snapRadius / scale,
   );
   return {

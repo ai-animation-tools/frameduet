@@ -92,6 +92,33 @@ export interface LibraryItem {
 }
 
 /**
+ * PNGExportFailure содержит имя и локализуемую причину отказа.
+ */
+export interface PNGExportFailure {
+    "name": string;
+    "code": string;
+}
+
+/**
+ * PNGExportLabels передаёт локализованные строки системных диалогов.
+ */
+export interface PNGExportLabels {
+    "title": string;
+    "conflict": string;
+    "replace": string;
+    "cancel": string;
+}
+
+/**
+ * PNGExportResult сообщает итог записи каждого PNG по имени файла.
+ */
+export interface PNGExportResult {
+    "canceled": boolean;
+    "written": string[] | null;
+    "failed": PNGExportFailure[] | null;
+}
+
+/**
  * ProjectSave сообщает о завершённой записи. Пустой путь означает отмену диалога.
  */
 export interface ProjectSave {
