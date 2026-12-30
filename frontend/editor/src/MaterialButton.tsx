@@ -8,6 +8,7 @@ interface MaterialButtonProps {
   target?: RefObject<MaterialTarget | null>;
   onPlace: (point: Point, forceNew: boolean) => void;
   onClick: () => void;
+  ref?: RefObject<HTMLButtonElement | null>;
   style: CSSProperties;
   children: ReactNode;
 }
@@ -20,6 +21,7 @@ export function MaterialButton({
   target,
   onPlace,
   onClick,
+  ref,
   style,
   children,
 }: MaterialButtonProps) {
@@ -36,12 +38,16 @@ export function MaterialButton({
   return (
     <button
       type="button"
+      ref={ref}
       title={name}
       aria-pressed={selected}
+      aria-keyshortcuts={ref ? "Delete" : undefined}
       onClick={onClick}
       onPointerDown={(event) => {
-        if (event.button !== 0 || !event.isPrimary || !target?.current) return;
+        if (event.button !== 0 || !event.isPrimary) return;
+        // WebKit не всегда передаёт фокус кнопке при щелчке мышью.
         event.currentTarget.focus({ preventScroll: true });
+        if (!target?.current) return;
         event.currentTarget.setPointerCapture(event.pointerId);
         pointer.current = event.pointerId;
       }}
@@ -61,6 +67,7 @@ export function MaterialButton({
       onPointerCancel={cancel}
       onKeyDown={(event) => {
         if (event.key === "Escape") cancel();
+        if (event.key === "Delete" && pointer.current !== null) event.preventDefault();
       }}
       style={{ ...style, userSelect: "none", cursor: cursor ? "grabbing" : target ? "grab" : style.cursor }}
     >

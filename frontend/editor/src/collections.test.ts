@@ -3,6 +3,8 @@ import {
   collectionChoices,
   collectionTree,
   deleteCollection,
+  deleteMaterial,
+  materialUsage,
   libraryContents,
   moveMember,
   saveCollection,
@@ -155,4 +157,40 @@ test("перемещает коллекцию вместе с содержимы
   expect(history.document).toBe(before);
   expect(history.redo()).toBe(true);
   expect(history.document).toBe(moved);
+});
+
+test("удаляет только свободный материал и его связи, отменяет одной правкой", () => {
+  const before = setMembership(fragmentRef, ["parent", "second"])(
+    setMembership(sheetRef, ["parent"])(project()),
+  );
+  const editor = new DocumentEditor(before);
+  expect(materialUsage(before, photoRef)).toEqual({ kind: "fragment", name: fragment.name });
+  expect(editor.apply(deleteMaterial(photoRef))).toBe(false);
+  expect(editor.canUndo).toBe(false);
+  expect(editor.apply(deleteMaterial(fragmentRef))).toBe(true);
+  const after = decodeDocument(encodeDocument(editor.document));
+  expect(after.fragments).toEqual([]);
+  expect(after.originals).toEqual([photo]);
+  expect(after.collections[0]?.members).toEqual([photoRef, sheetRef]);
+  expect(after.collections[2]?.members).toEqual([]);
+  expect(editor.undo()).toBe(true);
+  expect(editor.document).toEqual(before);
+  expect(editor.redo()).toBe(true);
+  expect(editor.apply(deleteMaterial(photoRef))).toBe(true);
+  expect(editor.document.originals).toEqual([]);
+  expect(editor.document.collections[0]?.members).toEqual([sheetRef]);
+  expect(editor.apply(deleteMaterial(photoRef))).toBe(false);
+});
+
+test.each([photoRef, fragmentRef])("запрещает удалить $kind с другого листа", (source) => {
+  const frame = {
+    id: "frame",
+    rect: fragment.rect,
+    content: { source, fit: "contain" as const, crop: null },
+  };
+  const other = { ...sheet, id: "other", name: "Other", frames: [frame] };
+  const document = { ...project(), compositions: [sheet, other] };
+  expect(materialUsage(document, source)).toEqual({ kind: "sheet", name: other.name });
+  expect(deleteMaterial(source)(document)).toBe(document);
+  if (source.kind === "original") expect(materialUsage(document, fragmentRef)).toBeUndefined();
 });

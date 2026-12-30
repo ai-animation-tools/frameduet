@@ -6,6 +6,7 @@ import type {
   Original,
   ProjectDocument,
   Reference,
+  SourceKind,
 } from "./document.js";
 import type { DocumentChange } from "./history.js";
 
@@ -126,6 +127,29 @@ export function setMembership(member: Member, collectionIds: readonly string[]):
       return { ...collection, members };
     });
     return changed ? { ...document, collections } : document;
+  };
+}
+
+/** Для удаления важны все листы и фрагменты проекта, включая скрытые фильтром. */
+export function materialUsage(document: ProjectDocument, material: Reference<SourceKind>) {
+  const sheet = document.compositions.find(({ frames }) =>
+    frames.some(({ content }) => content && sameMember(content.source, material)),
+  );
+  if (sheet) return { kind: "sheet", name: sheet.name } as const;
+  if (material.kind === "original") {
+    const fragment = document.fragments.find(({ originalId }) => originalId === material.id);
+    if (fragment) return { kind: "fragment", name: fragment.name } as const;
+  }
+}
+
+/** Убирает материал вместе со связями в подборках одной командой истории. */
+export function deleteMaterial(material: Reference<SourceKind>): DocumentChange {
+  return (document) => {
+    if (materialUsage(document, material)) return document;
+    const key = material.kind === "original" ? "originals" : "fragments";
+    const remaining = document[key].filter(({ id }) => id !== material.id);
+    if (remaining.length === document[key].length) return document;
+    return { ...setMembership(material, [])(document), [key]: remaining };
   };
 }
 

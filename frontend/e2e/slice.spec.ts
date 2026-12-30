@@ -290,3 +290,32 @@ test("выгружает все или выбранные PNG без проек�
   ]);
   await expect(page.getByText("Untitled project")).toBeVisible();
 });
+
+test("Delete в библиотеке не удаляет область, оригинал защищён до удаления фрагмента", async ({ page }) => {
+  await open(page, "/", { lang: "en", theme: "light" });
+  await importStripes(page);
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+  const first = page.getByRole("checkbox", { name: "Region 1", exact: true });
+  await first.check();
+  await button("Save selected to library").click();
+  await page.getByRole("textbox", { name: "Fragment name 1" }).fill("Detail");
+  await button("Add to library").click();
+  const original = button("stripes.png");
+  const detail = button("Detail");
+  await original.click();
+  await page.keyboard.press("Delete");
+  await expect(original).toBeVisible();
+  await expect(button("Remove from library")).toBeDisabled();
+  await expect(button("Remove from library")).toHaveAccessibleDescription(
+    "First remove the linked fragment “Detail”.",
+  );
+  await detail.click();
+  await page.keyboard.press("Delete");
+  await expect(detail).toHaveCount(0);
+  await expect(first).toBeChecked();
+  await page.keyboard.press("Control+z");
+  await expect(detail).toBeVisible();
+  await page.getByRole("group", { name: "Editor canvas" }).press("Delete");
+  await expect(page.getByRole("checkbox", { name: "Region 6" })).toHaveCount(0);
+  await expect(detail).toBeVisible();
+});

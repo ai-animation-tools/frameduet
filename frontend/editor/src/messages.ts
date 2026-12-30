@@ -81,6 +81,9 @@ const ru = {
   noSelection: "Ничего не выбрано",
   firstSheet: "Лист 1",
   placeImage: "Добавить на лист",
+  deleteMaterial: "Удалить из библиотеки",
+  usedOnSheet: "Сначала очистите рамки с этим материалом на листе «{name}».",
+  usedByFragment: "Сначала удалите связанный фрагмент «{name}».",
   noSpace: "На листе нет свободного места для изображения.",
   undo: "Отменить",
   redo: "Повторить",
@@ -150,7 +153,7 @@ const ru = {
     "G переключает сетку. Колесо меняет масштаб полотна. Тяните за свободное место, средней кнопкой или с пробелом, чтобы передвинуть вид.",
   sheetReadNavigation: "G переключает сетку. Колесо меняет масштаб, перетаскивание двигает полотно.",
   frameShortcuts:
-    "Тяните рамку для перемещения или её маркер для изменения размера. При включённой сетке привязка учитывает её линии. Alt временно отключает привязку. Сброс материала на рамку заменяет её содержимое. Shift при сбросе создаёт новую рамку.",
+    "Тяните рамку для перемещения или её маркер для изменения размера. При включённой сетке привязка учитывает её линии. Alt временно отключает привязку. Сброс материала на рамку заменяет её содержимое. Shift при сбросе создаёт новую рамку. Delete очищает выбранную рамку, а пустую удаляет.",
   splitShortcuts:
     "Разделите выбранную рамку в свойствах. Положение вертикальной линии отсчитывается слева, горизонтальной — сверху. Зазор располагается по обе стороны линии. Тяните за подсвеченный разделитель, чтобы изменить размеры соседей вместе, или за маркер, чтобы изменить одну рамку.",
   cropShortcuts:
@@ -286,6 +289,9 @@ const en: typeof ru = {
   noSelection: "Nothing selected",
   firstSheet: "Sheet 1",
   placeImage: "Add to sheet",
+  deleteMaterial: "Remove from library",
+  usedOnSheet: "First clear the frames using this material on “{name}”.",
+  usedByFragment: "First remove the linked fragment “{name}”.",
   noSpace: "There is no free space for the image on this sheet.",
   undo: "Undo",
   redo: "Redo",
@@ -355,7 +361,7 @@ const en: typeof ru = {
     "Press G to toggle the grid and scroll to zoom the canvas. Drag the background, use the middle button, or hold Space and drag to pan.",
   sheetReadNavigation: "Press G to toggle the grid, scroll to zoom, and drag to pan.",
   frameShortcuts:
-    "Drag a frame to move it or drag a handle to resize it. Snapping includes visible grid lines. Hold Alt to pause snapping. Drop a material on a frame to replace its contents. Hold Shift while dropping to add a new frame.",
+    "Drag a frame to move it or drag a handle to resize it. Snapping includes visible grid lines. Hold Alt to pause snapping. Drop a material on a frame to replace its contents. Hold Shift while dropping to add a new frame. Delete clears the selected frame or removes it if empty.",
   splitShortcuts:
     "Split the selected frame in Properties. Measure the vertical line from the left edge and the horizontal line from the top. The gap is centered on the line. Drag the highlighted divider to resize neighboring frames together, or a handle to resize one frame.",
   cropShortcuts:

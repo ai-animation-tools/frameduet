@@ -48,7 +48,13 @@ import { layoutFrames, type LayoutGeometry } from "./layouts.js";
 import { AutoLayoutControls } from "./AutoLayoutControls.js";
 import { autoLayoutFrames } from "./autoLayout.js";
 import { TemplateControls, type TemplateLibrary } from "./TemplateControls.js";
-import { collectionChoices, collectionTree, libraryContents } from "./collections.js";
+import {
+  collectionChoices,
+  collectionTree,
+  deleteMaterial,
+  libraryContents,
+  materialUsage,
+} from "./collections.js";
 import { CollectionPanel } from "./CollectionPanel.js";
 import { CollectionMembership } from "./CollectionMembership.js";
 
@@ -180,7 +186,12 @@ export function Workspace({ document, language, theme, library, editing, active 
   const contents = libraryContents(document, collection);
   const sheetOutside = sheet && !contents.compositions.includes(sheet);
   const materialOutside = collection && selected && !contents.materials.some(({ item }) => item === selected);
+  const usage = material && selected && !materialOutside && materialUsage(document, material);
+  const selectedCard = useRef<HTMLButtonElement>(null);
+  const usageId = useId();
+  const usageNote = useRef<HTMLParagraphElement>(null);
   const libraryPanel = useRef<HTMLElement>(null);
+  const canvasPanel = useRef<HTMLElement>(null);
   const generatedLibraryId = useId();
   const libraryId = library?.dropTargetProps?.id ?? generatedLibraryId;
   const inspectorId = useId();
@@ -269,6 +280,18 @@ export function Workspace({ document, language, theme, library, editing, active 
     setNoSpace(false);
   }
 
+  function removeMaterial() {
+    if (!active || !editing || !material || !selected || materialOutside) return;
+    if (usage) {
+      usageNote.current?.scrollIntoView({ block: "nearest" });
+      return;
+    }
+    editing.apply(deleteMaterial(material));
+    setNoSpace(false);
+    // Карточка исчезнет. Фокус в библиотеке оставляет Ctrl+Z в истории проекта даже при нарезке.
+    libraryPanel.current?.focus({ preventScroll: true });
+  }
+
   function place(source: Reference<SourceKind>, drop?: { point: Point; forceNew: boolean }) {
     if (!editing) return;
     cancelEdits();
@@ -285,6 +308,7 @@ export function Workspace({ document, language, theme, library, editing, active 
     if (frameId) {
       selectComposition(target.id);
       selectFrame({ compositionId: target.id, frameId });
+      canvasPanel.current?.focus({ preventScroll: true });
     }
   }
 
@@ -302,6 +326,7 @@ export function Workspace({ document, language, theme, library, editing, active 
     );
     selectComposition(target.id);
     selectFrame({ compositionId: target.id, frameId: frame.id });
+    canvasPanel.current?.focus({ preventScroll: true });
     setNoSpace(false);
   }
 
@@ -421,12 +446,29 @@ export function Workspace({ document, language, theme, library, editing, active 
     )
       return;
     const inLibrary = libraryPanel.current?.contains(event.target);
-    if (mode === "slice" && !inLibrary && slice && event.key === "Delete") {
-      event.preventDefault();
-      slice.deleteSelected();
+    const mod = event.ctrlKey || event.metaKey;
+    if (event.key === "Delete") {
+      if (mode === "slice" && !inLibrary && slice) {
+        event.preventDefault();
+        slice.deleteSelected();
+        return;
+      }
+      if (mod || event.altKey || event.shiftKey || event.repeat) return;
+      if (event.target === selectedCard.current) {
+        event.preventDefault();
+        removeMaterial();
+      } else if (
+        mode === "assemble" &&
+        selectedFrame &&
+        !crop &&
+        !draft &&
+        canvasPanel.current?.contains(event.target)
+      ) {
+        event.preventDefault();
+        frameAction(selectedFrame.content ? "clearFrame" : "deleteFrame");
+      }
       return;
     }
-    const mod = event.ctrlKey || event.metaKey;
     if (mod && !event.altKey && (event.code === "KeyZ" || event.code === "KeyY")) {
       event.preventDefault();
       const direction = event.code === "KeyY" || event.shiftKey ? "redo" : "undo";
@@ -521,6 +563,7 @@ export function Workspace({ document, language, theme, library, editing, active 
       >
         <aside
           ref={libraryPanel}
+          tabIndex={-1}
           id={libraryId}
           hidden={!libraryOpen}
           aria-label={t("library")}
@@ -656,6 +699,7 @@ export function Workspace({ document, language, theme, library, editing, active 
                         <MaterialButton
                           name={item.name}
                           selected={pressed}
+                          ref={pressed && editing ? selectedCard : undefined}
                           target={
                             active && editing && mode === "assemble" && sheet ? materialTarget : undefined
                           }
@@ -713,11 +757,34 @@ export function Workspace({ document, language, theme, library, editing, active 
                   t={t}
                 />
               )}
+              {editing && selected && !materialOutside && (
+                <>
+                  <button
+                    type="button"
+                    style={buttonStyle}
+                    disabled={!!usage}
+                    aria-describedby={usage ? usageId : undefined}
+                    onClick={removeMaterial}
+                  >
+                    {t("deleteMaterial")}
+                  </button>
+                  {usage && (
+                    <p id={usageId} ref={usageNote} style={{ margin: 0, color: theme.muted }}>
+                      {t(usage.kind === "sheet" ? "usedOnSheet" : "usedByFragment").replace(
+                        "{name}",
+                        () => usage.name,
+                      )}
+                    </p>
+                  )}
+                </>
+              )}
               {noSpace && mode === "assemble" && <p role="status">{t("noSpace")}</p>}
             </section>
           </div>
         </aside>
         <section
+          ref={canvasPanel}
+          tabIndex={-1}
           aria-label={t("workspaceCanvas")}
           style={{ display: "grid", gridTemplateRows: "minmax(0, 1fr)", minWidth: 0, minHeight: 0 }}
         >

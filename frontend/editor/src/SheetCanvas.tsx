@@ -610,6 +610,10 @@ export function SheetCanvas({
           event.preventDefault();
           return;
         }
+        if (event.key === "Delete" && drag.current) {
+          event.preventDefault();
+          return;
+        }
         if (event.key === "Escape") {
           const hadDrag = drag.current !== null;
           stopPointer();

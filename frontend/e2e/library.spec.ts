@@ -102,3 +102,67 @@ test("сохранённый проект возвращает лист и би�
   await expect(draft).toBeHidden();
   await expect(button("alpha.png")).toBeVisible();
 });
+
+test("Delete различает карточку и рамку, удержание не удаляет очищенную рамку", async ({ page }) => {
+  await page.setViewportSize({ width: 960, height: 600 });
+  await open(page, "/", { lang: "ru", theme: "dark" });
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+  const pick = page.waitForEvent("filechooser");
+  await button("Добавить изображения").click();
+  await (
+    await pick
+  ).setFiles(["alpha.png", "copy.png"].map((name) => ({ name, mimeType: "image/png", buffer: png })));
+  const card = button("alpha.png");
+  const other = button("copy.png");
+  const remove = button("Удалить из библиотеки");
+  await card.click();
+  await button("Добавить на лист").click();
+  await expect(remove).toBeDisabled();
+  await expect(remove).toHaveAccessibleDescription(
+    "Сначала очистите рамки с этим материалом на листе «Лист 1».",
+  );
+  await card.click();
+  await page.keyboard.press("Delete");
+  await expect(card).toBeVisible();
+  await expect(button("Очистить рамку")).toBeEnabled();
+  await other.click();
+  await page.keyboard.press("Delete");
+  await expect(other).toHaveCount(0);
+  await expect(button("Очистить рамку")).toBeEnabled();
+  await page.keyboard.press("Control+z");
+  await expect(other).toBeVisible();
+  await remove.click();
+  await expect(other).toHaveCount(0);
+
+  const canvas = page.getByRole("group", { name: "Полотно редактора" });
+  await button("Кадрировать").click();
+  await canvas.press("Delete");
+  await expect(button("Отменить кадрирование")).toBeVisible();
+  await canvas.press("Escape");
+  const field = page.getByRole("spinbutton", { name: "X, px", exact: true });
+  await field.press("Delete");
+  await expect(button("Очистить рамку")).toBeEnabled();
+  await canvas.focus();
+  await page.keyboard.down("Delete");
+  await page.keyboard.down("Delete");
+  await page.keyboard.up("Delete");
+  await expect(button("Очистить рамку")).toBeDisabled();
+  await expect(button("Удалить рамку")).toBeEnabled();
+  await page.keyboard.press("Delete");
+  await expect(button("Удалить рамку")).toHaveCount(0);
+  await page.keyboard.press("Control+z");
+  await page.keyboard.press("Control+z");
+  await card.click();
+  await expect(remove).toBeDisabled();
+  await page.keyboard.press("Control+y");
+  await expect(remove).toBeEnabled();
+  await page.keyboard.press("Delete");
+  await expect(card).toHaveCount(0);
+  await page.keyboard.press("Control+s");
+  await expect(page.getByText("Изменения не сохранены.", { exact: false })).toHaveCount(0);
+  await button("Новый проект").click();
+  await button("Открыть проект").click();
+  await expect(canvas).toBeVisible();
+  await expect(card).toHaveCount(0);
+  await expect(other).toHaveCount(0);
+});
