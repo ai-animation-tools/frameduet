@@ -57,6 +57,8 @@ const ru = {
   sheetReadNavigation: "G переключает сетку. Колесо меняет масштаб, перетаскивание двигает полотно.",
   frameShortcuts:
     "Тяните рамку для перемещения или её маркер для изменения размера. При включённой сетке привязка учитывает её линии. Alt временно отключает привязку. Сброс материала на рамку заменяет её содержимое. Shift при сбросе создаёт новую рамку.",
+  splitShortcuts:
+    "Разделите выбранную рамку в свойствах. Положение вертикальной линии отсчитывается слева, горизонтальной — сверху. Зазор располагается по обе стороны линии. Тяните за подсвеченный разделитель, чтобы изменить размеры соседей вместе, или за маркер, чтобы изменить одну рамку.",
   cropShortcuts:
     "Двойной щелчок открывает кадрирование. Тяните фото, меняйте масштаб колесом или ползунком. Enter принимает вырез, Escape отменяет его. Вне кадрирования Escape прерывает жест или снимает выделение.",
   historyShortcuts:
@@ -73,6 +75,14 @@ const ru = {
   frameWidth: "Ширина рамки, px",
   frameHeight: "Высота рамки, px",
   applyFrame: "Применить геометрию",
+  splitFrame: "Разделить рамку",
+  splitOffset: "Отступ линии слева или сверху, px",
+  splitMiddle: "Середина",
+  splitGap: "Зазор по центру линии, px",
+  splitVertical: "Разделить вертикально",
+  splitHorizontal: "Разделить горизонтально",
+  splitTooSmall: "Укажите положение и зазор, при которых обе части помещаются в рамке.",
+  splitNeedsCover: "Сначала заполните рамку. Выберите «Заполнить рамку» в свойствах фото.",
   alignFrame: "Выровнять рамку",
   left: "По левому краю",
   centerX: "По центру по горизонтали",
@@ -156,6 +166,8 @@ const en: typeof ru = {
   sheetReadNavigation: "Press G to toggle the grid, scroll to zoom, and drag to pan.",
   frameShortcuts:
     "Drag a frame to move it or drag a handle to resize it. Snapping includes visible grid lines. Hold Alt to pause snapping. Drop a material on a frame to replace its contents. Hold Shift while dropping to add a new frame.",
+  splitShortcuts:
+    "Split the selected frame in Properties. Measure the vertical line from the left edge and the horizontal line from the top. The gap is centered on the line. Drag the highlighted divider to resize neighboring frames together, or a handle to resize one frame.",
   cropShortcuts:
     "Double-click to start cropping. Drag the photo and zoom with the wheel or the slider. Press Enter to apply or Escape to cancel. Outside cropping, Escape cancels a drag or clears the selection.",
   historyShortcuts:
@@ -172,6 +184,14 @@ const en: typeof ru = {
   frameWidth: "Frame width, px",
   frameHeight: "Frame height, px",
   applyFrame: "Apply frame geometry",
+  splitFrame: "Split frame",
+  splitOffset: "Line offset from left or top, px",
+  splitMiddle: "Center",
+  splitGap: "Gap centered on line, px",
+  splitVertical: "Split vertically",
+  splitHorizontal: "Split horizontally",
+  splitTooSmall: "Set an offset and gap that leave room for both parts of the frame.",
+  splitNeedsCover: "Fill the frame first. Choose “Fill frame” in the photo properties.",
   alignFrame: "Align frame",
   left: "To left edge",
   centerX: "Center horizontally",

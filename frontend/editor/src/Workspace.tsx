@@ -31,6 +31,7 @@ import {
   orderFrame,
   placeMaterial,
   resizeSheet,
+  splitFrame,
   updateFrame,
 } from "./sheet.js";
 import { MaterialButton } from "./MaterialButton.js";
@@ -143,9 +144,10 @@ export function Workspace({ document, language, theme, library, editing, active 
   const materialTarget = useRef<MaterialTarget>(null);
   const [compositionId, selectComposition] = useState<string>();
   const [frameSelection, selectFrame] = useState<FrameSelection>();
-  const [draft, setDraft] = useState<{ base: Frame; frame: Frame }>();
+  const [draft, setDraft] = useState<{ base: Composition; sheet: Composition }>();
   const [cropDraft, setCropDraft] = useState<{ base: Frame; content: FrameContent }>();
   const [snap, setSnap] = useState(true);
+  const [splitGap, setSplitGap] = useState("4");
   const nameDialog = useRef<HTMLDialogElement>(null);
   const [naming, setNaming] = useState<{ sheet?: Composition; name: string }>();
   const [wasActive, setWasActive] = useState(active);
@@ -164,13 +166,13 @@ export function Workspace({ document, language, theme, library, editing, active 
       : undefined;
   const crop = cropDraft && selectedFrame === cropDraft.base ? cropDraft : undefined;
   const cropSource = crop && sourceArea(document, crop.content.source);
-  const shownFrame = crop
-    ? { ...crop.base, content: crop.content }
-    : draft && draft.base === selectedFrame
-      ? draft.frame
-      : selectedFrame;
   const shownSheet =
-    sheet && selectedFrame && shownFrame ? updateFrame(sheet, selectedFrame, shownFrame) : sheet;
+    sheet && crop
+      ? updateFrame(sheet, crop.base, { ...crop.base, content: crop.content })
+      : draft && draft.base === sheet
+        ? draft.sheet
+        : sheet;
+  const shownFrame = shownSheet?.frames.find(({ id }) => id === selectedFrame?.id);
   const area = material && sourceArea(document, material);
   const selected = area?.fragment ?? area?.original;
   const selectedImage = !area?.fragment && area && library?.imageSource(area.original.id);
@@ -252,6 +254,14 @@ export function Workspace({ document, language, theme, library, editing, active 
 
   function applyFrame(base: Frame, next: Frame | null) {
     if (sheet && editing) editing.apply(changeSheet(sheet.id, (current) => updateFrame(current, base, next)));
+  }
+
+  function applySplit(axis: keyof Point, offset: number | undefined, gap: number) {
+    if (!sheet || !editing || !selectedFrame || crop) return;
+    const result = splitFrame(document, sheet, selectedFrame, axis, offset, gap);
+    if ("problem" in result) return result.problem;
+    editing.apply(changeSheet(sheet.id, (current) => (current === sheet ? result.sheet : current)));
+    setNoSpace(false);
   }
 
   function place(source: Reference<SourceKind>, drop?: { point: Point; forceNew: boolean }) {
@@ -639,13 +649,13 @@ export function Workspace({ document, language, theme, library, editing, active 
                     snap,
                     crop:
                       shownFrame && cropSource ? { frame: shownFrame, source: cropSource.rect } : undefined,
-                    previewRect: (base, rect) => setDraft({ base, frame: withRect(base, rect) }),
-                    finishRect: (base, rect) => {
+                    previewMotion: (base, next) => setDraft({ base, sheet: next }),
+                    finishMotion: (base, next) => {
                       setDraft(undefined);
-                      applyFrame(base, withRect(base, rect));
+                      editing.apply(changeSheet(base.id, (current) => (current === base ? next : current)));
                       setNoSpace(false);
                     },
-                    cancelRect: () => setDraft(undefined),
+                    cancelMotion: () => setDraft(undefined),
                     beginCrop,
                     previewCrop,
                     endCrop,
@@ -741,6 +751,9 @@ export function Workspace({ document, language, theme, library, editing, active 
                   button={buttonStyle}
                   t={t}
                   cropping={!!crop}
+                  gap={splitGap}
+                  setGap={setSplitGap}
+                  onSplit={applySplit}
                   onRect={(rect) =>
                     applyFrame(selectedFrame, withRect(selectedFrame, fitFrame(rect, sheet.canvas)))
                   }

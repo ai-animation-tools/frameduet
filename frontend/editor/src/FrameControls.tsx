@@ -1,8 +1,9 @@
-import { useId, type CSSProperties, type FormEvent } from "react";
+import { useId, useState, type CSSProperties, type FormEvent } from "react";
 import type { Frame } from "./document.js";
-import type { Fit, Rect } from "./geometry.js";
+import type { Fit, Point, Rect } from "./geometry.js";
 import type { Alignment } from "./frameMotion.js";
 import type { Translate } from "./SheetControls.js";
+import type { splitFrame } from "./sheet.js";
 
 const fields = [
   ["x", "frameX"],
@@ -14,12 +15,16 @@ const fields = [
 const alignments = ["left", "centerX", "right", "top", "centerY", "bottom"] as const;
 
 export type FrameAction = "duplicateFrame" | "clearFrame" | "deleteFrame" | "bringFront" | "sendBack";
+type SplitProblem = Extract<ReturnType<typeof splitFrame>, { problem: string }>["problem"];
 
 interface FrameControlsProps {
   frame: Frame;
   button: CSSProperties;
   t: Translate;
   cropping: boolean;
+  gap: string;
+  setGap: (gap: string) => void;
+  onSplit: (axis: keyof Point, offset: number | undefined, gap: number) => SplitProblem | undefined;
   onRect: (rect: Rect) => void;
   onAlign: (alignment: Alignment) => void;
   onAction: (action: FrameAction) => void;
@@ -36,6 +41,9 @@ export function FrameControls({
   button,
   t,
   cropping,
+  gap,
+  setGap,
+  onSplit,
   onRect,
   onAlign,
   onAction,
@@ -43,6 +51,7 @@ export function FrameControls({
   onCrop,
 }: FrameControlsProps) {
   const titleId = useId();
+  const [splitProblem, setSplitProblem] = useState<SplitProblem>();
   const { rect, content } = frame;
   const actions: FrameAction[] = ["duplicateFrame", "clearFrame", "deleteFrame", "bringFront", "sendBack"];
 
@@ -60,6 +69,17 @@ export function FrameControls({
     const height = value("height");
     if ([x, y, width, height].every(Number.isFinite) && width > 0 && height > 0)
       onRect({ x, y, width, height });
+  }
+
+  function applySplit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const data = new FormData(form);
+    const offset = data.get("offset");
+    const axis = (event.nativeEvent as SubmitEvent).submitter?.getAttribute("value") === "y" ? "y" : "x";
+    const problem = onSplit(axis, offset === "" ? undefined : Number(offset), Number(data.get("gap")));
+    setSplitProblem(problem);
+    if (!problem) form.reset();
   }
 
   return (
@@ -92,6 +112,45 @@ export function FrameControls({
         </div>
         <button type="submit" style={button} disabled={cropping}>
           {t("applyFrame")}
+        </button>
+      </form>
+      <form aria-label={t("splitFrame")} onSubmit={applySplit} style={{ display: "grid", gap: 6 }}>
+        <label style={{ display: "grid", gap: 4 }}>
+          {t("splitOffset")}
+          <input
+            type="number"
+            name="offset"
+            step="any"
+            min={0}
+            placeholder={t("splitMiddle")}
+            disabled={cropping}
+            style={{ ...button, width: "100%", boxSizing: "border-box", paddingInline: 4 }}
+            onChange={() => setSplitProblem(undefined)}
+          />
+        </label>
+        <label style={{ display: "grid", gap: 4 }}>
+          {t("splitGap")}
+          <input
+            type="number"
+            name="gap"
+            required
+            step="any"
+            min={0}
+            value={gap}
+            disabled={cropping}
+            style={{ ...button, width: "100%", boxSizing: "border-box", paddingInline: 4 }}
+            onChange={(event) => {
+              setGap(event.target.value);
+              setSplitProblem(undefined);
+            }}
+          />
+        </label>
+        {splitProblem && <span role="status">{t(splitProblem)}</span>}
+        <button type="submit" value="x" style={button} disabled={cropping}>
+          {t("splitVertical")}
+        </button>
+        <button type="submit" value="y" style={button} disabled={cropping}>
+          {t("splitHorizontal")}
         </button>
       </form>
       <select
@@ -132,7 +191,10 @@ export function FrameControls({
               key={fit}
               style={button}
               aria-pressed={content.fit === fit}
-              onClick={() => onFit(fit)}
+              onClick={() => {
+                setSplitProblem(undefined);
+                onFit(fit);
+              }}
             >
               {t(fit)}
             </button>

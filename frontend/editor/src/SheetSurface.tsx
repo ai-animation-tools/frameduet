@@ -231,6 +231,7 @@ export function SheetSurface({
         {canvasEditing && (
           <>
             <p>{t("frameShortcuts")}</p>
+            <p>{t("splitShortcuts")}</p>
             <p>{t("cropShortcuts")}</p>
             <p>{t("historyShortcuts")}</p>
           </>

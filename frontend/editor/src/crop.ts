@@ -3,6 +3,52 @@ import { canvasToOriginal, resolveFrameGeometry, type Point, type Rect } from ".
 
 export const maxCropZoom = 8;
 
+function cropLength(start: number, end: number) {
+  const length = end - start;
+  // После обратного сложения дробный край должен остаться внутри источника.
+  return start + length > end ? length * (1 - Number.EPSILON) : length;
+}
+
+/** Сохраняет видимые пиксели и их положение в части прежней рамки. */
+export function cropForSplit(
+  frame: Readonly<Rect>,
+  source: Readonly<Rect>,
+  content: FrameContent,
+  part: Readonly<Rect>,
+): FrameContent | undefined {
+  const current = resolveFrameGeometry(frame, content.crop ?? source, content.fit);
+  const { canvas, original, scale } = current;
+  const x = Math.max(canvas.x, part.x);
+  const y = Math.max(canvas.y, part.y);
+  const right = Math.min(canvas.x + canvas.width, part.x + part.width);
+  const bottom = Math.min(canvas.y + canvas.height, part.y + part.height);
+  if (right <= x || bottom <= y) return;
+
+  const near = canvasToOriginal({ x, y }, current);
+  const far = canvasToOriginal({ x: right, y: bottom }, current);
+  const cropX = Math.max(source.x, near.x);
+  const cropY = Math.max(source.y, near.y);
+  const crop = {
+    x: cropX,
+    y: cropY,
+    width: cropLength(cropX, Math.min(far.x, original.x + original.width, source.x + source.width)),
+    height: cropLength(cropY, Math.min(far.y, original.y + original.height, source.y + source.height)),
+  };
+  if (crop.width <= 0 || crop.height <= 0) return;
+  const resolved = resolveFrameGeometry(part, crop, content.fit);
+  const close = (left: number, right: number) => Math.abs(left - right) < 1e-8;
+  // В режиме вписывания поля допустимы только там, где новый вырез сохраняет центр.
+  if (
+    !close(resolved.canvas.x, x) ||
+    !close(resolved.canvas.y, y) ||
+    !close(resolved.canvas.width, right - x) ||
+    !close(resolved.canvas.height, bottom - y) ||
+    !close(resolved.scale / scale, 1)
+  )
+    return;
+  return { ...content, crop };
+}
+
 export function cropZoom(frame: Readonly<Rect>, source: Readonly<Rect>, content: FrameContent): number {
   const scale = resolveFrameGeometry(frame, content.crop ?? source, content.fit).scale;
   return scale / resolveFrameGeometry(frame, source, content.fit).scale;
@@ -33,9 +79,8 @@ export function changeCrop(
   const crop = {
     x,
     y,
-    // У дробной координаты обратное сложение может вынести вырез за пределы фрагмента.
-    width: x + width > right ? right - x : width,
-    height: y + height > bottom ? bottom - y : height,
+    width: x + width > right ? cropLength(x, right) : width,
+    height: y + height > bottom ? cropLength(y, bottom) : height,
   };
   if (
     Math.abs(crop.x - current.original.x) < 1e-8 &&

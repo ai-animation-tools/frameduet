@@ -10,8 +10,17 @@ import {
   type PointerEvent,
 } from "react";
 import { changeCrop, cropZoom } from "./crop.js";
+import { hitDivider, moveDivider, type Divider } from "./division.js";
 import type { Composition, Frame, FrameContent } from "./document.js";
-import { gridLines, gripPoints, hitGrip, moveFrame, type Grip, type Guides } from "./frameMotion.js";
+import {
+  gridLines,
+  gripPoints,
+  hitGrip,
+  moveFrame,
+  withRect,
+  type Grip,
+  type Guides,
+} from "./frameMotion.js";
 import {
   canvasToScreen,
   screenToCanvas,
@@ -21,7 +30,7 @@ import {
   type Viewport,
 } from "./geometry.js";
 import { drawSheet, fitViewport, zoomViewport, type sheetLayers } from "./raster.js";
-import { hitFrame } from "./sheet.js";
+import { hitFrame, updateFrame } from "./sheet.js";
 
 export interface SheetPalette {
   paper: string;
@@ -36,9 +45,9 @@ export type MaterialTarget = (event?: PointerEvent<HTMLButtonElement>) => Point 
 export interface CanvasEditing {
   snap: boolean;
   crop?: { frame: Frame; source: Readonly<Rect> };
-  previewRect: (frame: Frame, rect: Readonly<Rect>) => void;
-  finishRect: (frame: Frame, rect: Readonly<Rect>) => void;
-  cancelRect: () => void;
+  previewMotion: (base: Composition, next: Composition) => void;
+  finishMotion: (base: Composition, next: Composition) => void;
+  cancelMotion: () => void;
   beginCrop: (frame: Frame) => void;
   previewCrop: (content: FrameContent) => void;
   endCrop: (accept: boolean) => void;
@@ -71,7 +80,8 @@ type Drag = {
   view: Viewport;
 } & (
   | { kind: "pan"; panning: boolean }
-  | { kind: "frame"; sheet: Composition; frame: Frame; grip?: Grip; rect?: Readonly<Rect> }
+  | { kind: "frame"; sheet: Composition; frame: Frame; grip?: Grip; updated?: Composition }
+  | { kind: "divider"; sheet: Composition; divider: Divider; frame?: Frame; updated?: Composition }
   | { kind: "crop"; frame: Frame; content: FrameContent }
 );
 
@@ -99,7 +109,8 @@ function drawTools(
   tools: Tools,
   palette: SheetPalette,
   guides: Guides,
-  dropId?: string,
+  dropId: string | undefined,
+  divider: Divider | undefined,
 ) {
   const { x, y } = view.origin;
   const width = sheet.canvas.width * view.scale;
@@ -195,6 +206,17 @@ function drawTools(
     context.lineTo(x + width, top);
   }
   context.stroke();
+  if (divider) {
+    const { axis, at, from, to } = divider;
+    const start = canvasToScreen(axis === "x" ? { x: at, y: from } : { x: from, y: at }, view);
+    const end = canvasToScreen(axis === "x" ? { x: at, y: to } : { x: to, y: at }, view);
+    context.lineWidth = 3;
+    context.setLineDash([]);
+    context.beginPath();
+    context.moveTo(start.x, start.y);
+    context.lineTo(end.x, end.y);
+    context.stroke();
+  }
   context.restore();
 }
 
@@ -222,6 +244,8 @@ export function SheetCanvas({
   const space = useRef(false);
   const [guides, setGuides] = useState<Guides>({});
   const [dropId, setDropId] = useState<string>();
+  const [hover, setHover] = useState<{ divider: Divider; view: Viewport; sheet: Composition }>();
+  const divider = hover?.view === view && hover.sheet === sheet ? hover.divider : undefined;
   const selected = sheet.frames.find(({ id }) => id === tools?.selectedId);
   const editing = tools?.editing;
   const backing = sizeCanvases(area, density);
@@ -266,8 +290,8 @@ export function SheetCanvas({
     context.setTransform(1, 0, 0, 1, 0, 0);
     context.clearRect(0, 0, backing.width, backing.height);
     context.setTransform(density, 0, 0, density, 0, 0);
-    drawTools(context, sheet, view, tools, palette, guides, dropId);
-  }, [backing.height, backing.width, density, dropId, guides, palette, sheet, tools, view]);
+    drawTools(context, sheet, view, tools, palette, guides, dropId, divider);
+  }, [backing.height, backing.width, density, divider, dropId, guides, palette, sheet, tools, view]);
 
   const interactive = active && tools !== undefined;
   const crop = editing?.crop;
@@ -312,11 +336,13 @@ export function SheetCanvas({
     if (!start) return;
     drag.current = null;
     setGuides({});
+    setHover(undefined);
     const target = element.current;
     if (target?.hasPointerCapture(start.id)) target.releasePointerCapture(start.id);
-    if (start.kind === "frame") {
-      if (complete && start.rect) editing?.finishRect(start.frame, start.rect);
-      else editing?.cancelRect();
+    if (start.kind === "frame" || start.kind === "divider") {
+      if (complete && start.updated) editing?.finishMotion(start.sheet, start.updated);
+      else if (complete && start.kind === "divider") tools?.select(start.frame);
+      else editing?.cancelMotion();
     }
     if (!complete && start.kind === "crop") editing?.previewCrop(start.content);
   }
@@ -331,6 +357,20 @@ export function SheetCanvas({
     return () => window.removeEventListener("blur", blur);
   });
 
+  function hitTarget(point: Point) {
+    const location = screenToCanvas(point, view);
+    const grip = editing && !crop && selected ? hitGrip(selected.rect, view, point) : undefined;
+    const divider =
+      editing && !crop && !grip
+        ? hitDivider(
+            sheet.frames.map(({ rect }) => rect),
+            location,
+            5 / view.scale,
+          )
+        : undefined;
+    return { grip, divider, frame: grip ? selected : hitFrame(sheet, location) };
+  }
+
   function pointerDown(event: PointerEvent<HTMLDivElement>) {
     if (!interactive || !tools || drag.current || (event.button !== 0 && event.button !== 1)) return;
     event.preventDefault();
@@ -340,16 +380,21 @@ export function SheetCanvas({
     const base = { id: event.pointerId, point, view };
 
     if (event.button === 1 || space.current) {
+      setHover(undefined);
       drag.current = { ...base, kind: "pan", panning: true };
     } else if (crop?.frame.content) {
       drag.current = { ...base, kind: "crop", frame: crop.frame, content: crop.frame.content };
     } else {
-      const grip = editing && selected && hitGrip(selected.rect, view, point);
-      const frame = grip ? selected : hitFrame(sheet, screenToCanvas(point, view));
+      const { grip, divider, frame } = hitTarget(point);
+      if (divider) {
+        drag.current = { ...base, kind: "divider", sheet, divider, frame };
+        setHover({ divider, view, sheet });
+        return;
+      }
       tools.select(frame);
       drag.current =
         editing && frame
-          ? { ...base, kind: "frame", sheet, frame, grip: grip || undefined }
+          ? { ...base, kind: "frame", sheet, frame, grip }
           : { ...base, kind: "pan", panning: false };
     }
   }
@@ -359,15 +404,19 @@ export function SheetCanvas({
     const point = clientPoint(event.currentTarget, event.clientX, event.clientY);
     const start = drag.current;
     if (!start) {
-      const grip = editing && !crop && selected && hitGrip(selected.rect, view, point);
-      const frame = editing && hitFrame(sheet, screenToCanvas(point, view));
+      const { grip, divider, frame } = hitTarget(point);
+      setHover(divider && !space.current ? { divider, view, sheet } : undefined);
       event.currentTarget.style.cursor = space.current
         ? "grab"
         : grip
           ? `${grip}-resize`
-          : crop || frame
-            ? "move"
-            : "default";
+          : divider
+            ? divider.axis === "x"
+              ? "ew-resize"
+              : "ns-resize"
+            : crop || (editing && frame)
+              ? "move"
+              : "default";
       return;
     }
     if (start.id !== event.pointerId) return;
@@ -384,7 +433,7 @@ export function SheetCanvas({
         },
       });
     } else if (start.kind === "frame" && editing) {
-      if (!start.rect && Math.hypot(x, y) < 2) return;
+      if (!start.updated && Math.hypot(x, y) < 2) return;
       const { scale } = start.view;
       const { rect, guides } = moveFrame(
         start.sheet,
@@ -395,9 +444,22 @@ export function SheetCanvas({
         editing.snap && !event.altKey,
         tools?.grid ?? false,
       );
-      start.rect = rect;
+      start.updated = updateFrame(start.sheet, start.frame, withRect(start.frame, rect));
       setGuides(guides);
-      editing.previewRect(start.frame, rect);
+      editing.previewMotion(start.sheet, start.updated);
+    } else if (start.kind === "divider" && editing) {
+      const delta = start.divider.axis === "x" ? x : y;
+      if (!start.updated && Math.abs(delta) < 2) return;
+      const { rects, divider } = moveDivider(
+        start.sheet.frames.map(({ rect }) => rect),
+        start.divider,
+        delta / start.view.scale,
+      );
+      const frames = start.sheet.frames.map((frame, index) => withRect(frame, rects[index] ?? frame.rect));
+      const updated = divider === start.divider ? start.sheet : { ...start.sheet, frames };
+      start.updated = updated;
+      setHover({ divider, view: start.view, sheet: updated });
+      editing.previewMotion(start.sheet, updated);
     } else if (start.kind === "crop" && crop && editing) {
       const { rect } = start.frame;
       editing.previewCrop(
@@ -433,6 +495,9 @@ export function SheetCanvas({
       tabIndex={interactive ? 0 : undefined}
       onPointerDown={pointerDown}
       onPointerMove={pointerMove}
+      onPointerLeave={() => {
+        if (!drag.current) setHover(undefined);
+      }}
       onPointerUp={(event) => {
         if (drag.current?.id === event.pointerId) stopPointer(interactive);
       }}
@@ -477,6 +542,7 @@ export function SheetCanvas({
         if (event.code === "Space" && !event.ctrlKey && !event.altKey && !event.metaKey) {
           event.preventDefault();
           space.current = true;
+          setHover(undefined);
         }
         if (event.code === "KeyG" && !event.repeat && !event.ctrlKey && !event.altKey && !event.metaKey) {
           tools?.toggleGrid();

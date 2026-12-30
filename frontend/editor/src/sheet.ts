@@ -6,6 +6,8 @@ import {
   type Reference,
   type SourceKind,
 } from "./document.js";
+import { cropForSplit } from "./crop.js";
+import { splitRect } from "./division.js";
 import { resolveFrameGeometry, type Point, type Rect, type Size } from "./geometry.js";
 import type { DocumentChange } from "./history.js";
 
@@ -102,6 +104,44 @@ export function updateFrame(sheet: Composition, frame: Frame, updated: Frame | n
     frames: updated
       ? sheet.frames.map((item) => (item === frame ? updated : item))
       : sheet.frames.filter((item) => item !== frame),
+  };
+}
+
+export function splitFrame(
+  document: ProjectDocument,
+  sheet: Composition,
+  frame: Frame,
+  axis: keyof Point,
+  offset: number | undefined,
+  gap: number,
+): { sheet: Composition } | { problem: "splitTooSmall" | "splitNeedsCover" } {
+  const length = axis === "x" ? frame.rect.width : frame.rect.height;
+  const parts = splitRect(frame.rect, axis, frame.rect[axis] + (offset ?? length / 2), gap);
+  if (!parts) return { problem: "splitTooSmall" };
+  const [first, second] = parts;
+  let firstContent = frame.content;
+  let secondContent = frame.content;
+  if (frame.content) {
+    const source = sourceArea(document, frame.content.source);
+    if (!source) return { problem: "splitNeedsCover" };
+    const a = cropForSplit(frame.rect, source.rect, frame.content, first);
+    const b = cropForSplit(frame.rect, source.rect, frame.content, second);
+    if (!a || !b) return { problem: "splitNeedsCover" };
+    firstContent = a;
+    secondContent = b;
+  }
+  return {
+    sheet: {
+      ...sheet,
+      frames: sheet.frames.flatMap((item) =>
+        item === frame
+          ? [
+              { ...frame, rect: first, content: firstContent },
+              { id: newId(), rect: second, content: secondContent },
+            ]
+          : [item],
+      ),
+    },
   };
 }
 

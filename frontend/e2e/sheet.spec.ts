@@ -21,10 +21,11 @@ const green = [22, 199, 53, 255];
 const orange = [238, 150, 28, 255];
 const purple = [116, 27, 215, 255];
 
-async function exportPixels(page: Page, button: Locator, points: number[][]) {
+async function exportPixels(page: Page, button: Locator, points: number[][], keyboard = false) {
   await expect(button).toBeEnabled();
   const pending = page.waitForEvent("download");
-  await button.click();
+  if (keyboard) await button.press("Enter");
+  else await button.click();
   const download = await pending;
   const png = await readFile(await download.path());
   return page.evaluate(
@@ -288,6 +289,20 @@ function assembly(page: Page) {
       const point = await at(x, y);
       await page.mouse.click(point.x, point.y);
     },
+    async split(axis: "x" | "y", offset?: number) {
+      if (offset !== undefined) await input("Line offset from left or top, px").fill(String(offset));
+      await button(axis === "x" ? "Split vertically" : "Split horizontally").click();
+    },
+    async divider(from: [number, number], to: [number, number], cancel = false) {
+      const start = await at(...from);
+      const end = await at(...to);
+      await page.mouse.move(start.x, start.y);
+      await expect(canvas).toHaveCSS("cursor", from[0] === to[0] ? "ns-resize" : "ew-resize");
+      await page.mouse.down();
+      await page.mouse.move(end.x, end.y, { steps: 12 });
+      if (cancel) await page.keyboard.press("Escape");
+      await page.mouse.up();
+    },
     async drop(name: string, x: number, y: number, shift?: "before" | "during" | "cancel") {
       const point = await at(x, y);
       const box = (await canvas.boundingBox())!;
@@ -423,6 +438,236 @@ test("два именованных листа используют общую �
   await expect(editor.input("X, px")).toBeHidden();
   await expect(editor.button("red.png")).toBeVisible();
   await expect(editor.button("blue.png")).toBeVisible();
+});
+
+test("три деления и один общий жест сохраняют выбранные края при двух масштабах", async ({ page }) => {
+  await open(page, "/", { lang: "en", theme: "dark" });
+  const editor = assembly(page);
+  const width = editor.input("Frame width, px");
+  await editor.newSheet("Divisions", 300, 200);
+  await editor.button("Add frame").click();
+  await editor.rect(0, 0, 300, 200);
+  await editor.input("Gap centered on line, px").fill("0");
+  await editor.split("x", 100);
+  await expect(width).toHaveValue("100");
+  await editor.click(155, 40);
+  await expect(editor.input("Gap centered on line, px")).toHaveValue("0");
+  await editor.split("y", 100);
+  await editor.split("x", 100);
+  await expect(width).toHaveValue("100");
+  await editor.canvas.press("Control+z");
+  await expect(width).toHaveValue("200");
+  await editor.canvas.press("Control+z");
+  await expect(editor.input("Frame height, px")).toHaveValue("200");
+  await editor.canvas.press("Control+Shift+z");
+  await editor.canvas.press("Control+Shift+z");
+
+  await editor.click(43, 42);
+  await editor.divider([100, 52], [120, 52], true);
+  await expect(width).toHaveValue("100");
+  await editor.divider([100, 52], [120, 52]);
+  const moved = Number(await width.inputValue());
+  expect(moved).toBeGreaterThan(118);
+  expect(moved).toBeLessThan(122);
+  await editor.click(150, 40);
+  expect(Number(await width.inputValue())).toBeCloseTo(200 - moved, 5);
+  await editor.click(150, 140);
+  expect(Number(await width.inputValue())).toBeCloseTo(300 - moved, 5);
+  await editor.click(250, 40);
+  await expect(width).toHaveValue("100");
+  await editor.canvas.press("Control+z");
+  await editor.click(150, 140);
+  await expect(width).toHaveValue("200");
+
+  const pivot = await editor.at(100, 100);
+  const fitted = (await editor.at(200, 100)).x - pivot.x;
+  await page.mouse.move(pivot.x, pivot.y);
+  await page.mouse.wheel(0, -180);
+  await expect.poll(async () => (await editor.at(200, 100)).x - pivot.x).toBeGreaterThan(fitted);
+  await editor.divider([100, 52], [120, 52]);
+  expect(Math.abs(Number(await width.inputValue()) - (300 - moved))).toBeLessThan(1.5);
+  await editor.canvas.press("Control+z");
+  await expect(width).toHaveValue("200");
+  await editor.button("Fit view").click();
+  await editor.click(43, 42);
+  await editor.divider([100, 52], [246, 52]);
+  await expect(width).toHaveValue("199");
+});
+
+test("раскладки 02 и 05 строятся делениями и сохраняют источники и зазор при перетаскивании", async ({
+  page,
+}) => {
+  await open(page, "/", { lang: "en", theme: "light" });
+  const editor = assembly(page);
+  const colors = ["#de1834", "#1c53da", "#16c735", "#ee961c", "#741bd7"];
+  const files = await page.evaluate(
+    (colors) =>
+      colors.map((color) => {
+        const raster = document.createElement("canvas");
+        raster.width = raster.height = 100;
+        const context = raster.getContext("2d")!;
+        context.fillStyle = color;
+        context.fillRect(0, 0, 100, 100);
+        return raster.toDataURL().split(",")[1]!;
+      }),
+    colors,
+  );
+  const chooser = page.waitForEvent("filechooser");
+  await editor.button("Add images").click();
+  await (
+    await chooser
+  ).setFiles(
+    files.map((content, index) => ({
+      name: `source-${index}.png`,
+      mimeType: "image/png",
+      buffer: Buffer.from(content, "base64"),
+    })),
+  );
+  async function fill(points: [number, number][]) {
+    for (const [index, [x, y]] of points.entries()) {
+      await editor.click(x, y);
+      await editor.button(`source-${index}.png`).click();
+      await editor.button("Add to sheet").click();
+      await editor.button("Fill frame").click();
+    }
+  }
+  const width = editor.input("Frame width, px");
+  const x = editor.input("X, px");
+  async function start(name: string) {
+    await editor.newSheet(name, 1920, 1080);
+    await editor.button("Add frame").click();
+    await editor.rect(0, 0, 1920, 1080);
+  }
+
+  await start("02");
+  await editor.split("x", 784);
+  await expect(width).toHaveValue("782");
+  await editor.click(1040, 240);
+  await editor.split("y", 544);
+  await expect(editor.input("Frame height, px")).toHaveValue("542");
+  await editor.split("x", 567);
+  await expect(width).toHaveValue("565");
+  await fill([
+    [280, 200],
+    [1100, 200],
+    [1650, 200],
+    [1100, 800],
+  ]);
+  const samples02 = [
+    [200, 120],
+    [812, 120],
+    [1600, 120],
+    [812, 750],
+    [784, 120],
+  ];
+  expect((await editor.export(samples02)).pixels).toEqual([red, blue, green, orange, clear]);
+  await editor.divider([784, 140], [840, 140]);
+  await editor.click(250, 120);
+  const leftWidth = Number(await width.inputValue());
+  await editor.click(1100, 200);
+  expect(Number(await x.inputValue()) - leftWidth).toBeCloseTo(4, 4);
+  await editor.click(1100, 640);
+  expect(Number(await x.inputValue()) - leftWidth).toBeCloseTo(4, 4);
+  expect(
+    (await editor.export(samples02.map((p, index) => (index === 4 ? [Math.ceil(leftWidth) + 1, 120] : p))))
+      .pixels,
+  ).toEqual([red, red, green, red, clear]);
+
+  await start("05");
+  await editor.split("x", 440);
+  await editor.click(1040, 240);
+  await editor.split("x", 1031);
+  await editor.split("y", 470);
+  await editor.split("x", 513);
+  await fill([
+    [200, 200],
+    [700, 200],
+    [1200, 200],
+    [900, 750],
+    [1600, 500],
+  ]);
+  const samples05 = [
+    [200, 200],
+    [700, 200],
+    [974, 200],
+    [900, 750],
+    [1600, 500],
+    [955, 200],
+  ];
+  expect((await editor.export(samples05)).pixels).toEqual([red, blue, green, orange, purple, clear]);
+
+  await editor.click(700, 200);
+  await editor.rect(442, 0, 540, 468);
+  await editor.click(1200, 200);
+  await expect(x).toHaveValue("957");
+  await editor.canvas.press("Control+z");
+  await editor.click(700, 200);
+  await expect(width).toHaveValue("511");
+  await editor.divider([955, 100], [1000, 100]);
+  const innerWidth = Number(await width.inputValue());
+  expect(innerWidth).toBeGreaterThan(548);
+  await editor.click(1200, 200);
+  expect(Number(await x.inputValue()) - (442 + innerWidth)).toBeCloseTo(4, 4);
+  await editor.click(200, 200);
+  await expect(width).toHaveValue("438");
+  await editor.click(1600, 500);
+  await expect(x).toHaveValue("1475");
+  await expect(width).toHaveValue("445");
+  await editor.click(900, 750);
+  await expect(x).toHaveValue("442");
+  await expect(width).toHaveValue("1029");
+  const hovered = await editor.at(444 + innerWidth, 100);
+  await page.mouse.move(hovered.x, hovered.y);
+  await expect(editor.canvas).toHaveCSS("cursor", "ew-resize");
+  const next = samples05.map((p, index) => (index === 5 ? [Math.ceil(442 + innerWidth) + 1, 200] : p));
+  expect((await exportPixels(page, editor.button("Export PNG"), next, true)).pixels).toEqual([
+    red,
+    blue,
+    blue,
+    orange,
+    purple,
+    clear,
+  ]);
+});
+
+test("деление фото оставляет прежние пиксели вне зазора и показывает подсказку при смещении", async ({
+  page,
+}) => {
+  await page.goto("/editor/test/fixture.html?sheet=1");
+  const editor = assembly(page);
+  await editor.click(125, 53);
+  const samples = [
+    [102, 50],
+    [125, 50],
+    [139, 50],
+    [151, 50],
+    [172, 50],
+    [102, 20],
+  ];
+  const before = await editor.export(samples);
+  await editor.split("y");
+  await expect(page.getByRole("status")).toContainText("Fill the frame first.");
+  expect(await editor.export(samples)).toEqual(before);
+  await editor.split("x");
+  await expect(editor.input("Frame width, px")).toHaveValue("38");
+  expect((await editor.export(samples)).pixels).toEqual(
+    before.pixels.map((pixel, index) => (index === 2 ? clear : pixel)),
+  );
+  await editor.canvas.press("Control+z");
+  await expect(editor.input("Frame width, px")).toHaveValue("80");
+  await editor.button("Fill frame").click();
+  const coverSamples = [
+    [121, 24],
+    [153, 44],
+    [122, 49],
+    [151, 73],
+  ];
+  const cover = await editor.export(coverSamples);
+  await editor.split("y");
+  await expect(editor.input("Frame height, px")).toHaveValue("38");
+  expect((await editor.export(coverSamples)).pixels).toEqual(
+    cover.pixels.map((pixel, index) => (index === 2 ? clear : pixel)),
+  );
 });
 
 test("жесты рамки привязываются в координатах полотна, отменяются целиком и не мешают вводу", async ({

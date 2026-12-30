@@ -1,9 +1,17 @@
 import { describe, expect, it } from "vitest";
-import { documentFormatVersion, type Composition, type ProjectDocument } from "./document.js";
+import { decodeDocument, documentFormatVersion, type Composition, type ProjectDocument } from "./document.js";
 import { canvasToScreen, screenToCanvas } from "./geometry.js";
 import { DocumentEditor } from "./history.js";
 import { fitViewport, zoomViewport } from "./raster.js";
-import { changeSheet, hitFrame, newSheet, placeMaterial, resizeSheet, sizeForRatio } from "./sheet.js";
+import {
+  changeSheet,
+  hitFrame,
+  newSheet,
+  placeMaterial,
+  resizeSheet,
+  sizeForRatio,
+  splitFrame,
+} from "./sheet.js";
 
 const original = { id: "image", name: "Image", path: "image.png", width: 200, height: 100 };
 const source = { kind: "original", id: original.id } as const;
@@ -80,5 +88,59 @@ describe("первый лист", () => {
       expect(hitFrame(sheet, screenToCanvas(canvasToScreen(point, view), view))).toBe(corner);
     }
     expect(hitFrame(sheet, { x: -1, y: 50 })).toBeUndefined();
+  });
+});
+
+describe("деление рамки", () => {
+  const top = { x: 0, y: 0, width: 300, height: 200 };
+  const filled = { ...whole, rect: top, content: { source, fit: "contain", crop: null } } as const;
+  const layout = { ...sheet, frames: [filled, corner] };
+
+  it("сохраняет вырез и порядок, когда боковые части сохраняют центр фото", () => {
+    const result = splitFrame(document, layout, filled, "x", 100, 4);
+    if (!("sheet" in result)) throw new Error(result.problem);
+    const [left, right, over] = result.sheet.frames;
+    expect(left).toMatchObject({
+      id: whole.id,
+      rect: { ...top, width: 98 },
+      content: { fit: "contain", crop: { x: 0, y: 0, width: 98 / 1.5, height: 100 } },
+    });
+    expect(right?.id).not.toBe(whole.id);
+    expect(right?.content).toEqual({
+      source,
+      fit: "contain",
+      crop: { x: 68, y: 0, width: 132, height: 100 },
+    });
+    expect(over).toBe(corner);
+    expect(decodeDocument(JSON.stringify({ ...document, compositions: [result.sheet] }))).toEqual({
+      ...document,
+      compositions: [result.sheet],
+    });
+  });
+
+  it("не меняет рамку, когда вырез не помещается или требует сместить изображение", () => {
+    expect(splitFrame(document, layout, filled, "y", 100, 4)).toEqual({ problem: "splitNeedsCover" });
+    expect(splitFrame(document, layout, filled, "x", 2, 4)).toEqual({ problem: "splitTooSmall" });
+    expect(layout.frames[0]).toBe(filled);
+  });
+
+  it("сохраняет обе части после записи дробного выреза у границы фрагмента", () => {
+    const fragment = {
+      id: "detail",
+      originalId: original.id,
+      name: "Detail",
+      rect: { x: 0.21, y: 0.27, width: 23.53, height: 30.39 },
+    };
+    const frame = {
+      ...filled,
+      rect: { x: 2.37, y: 1.72, width: 5.2, height: 7.5 },
+      content: { source: { id: fragment.id, kind: "fragment" }, fit: "cover", crop: null } as const,
+    };
+    const current = { ...layout, frames: [frame] };
+    const input = { ...document, fragments: [fragment], compositions: [current] };
+    const result = splitFrame(input, current, frame, "y", 2.6, 1.6);
+    if (!("sheet" in result)) throw new Error(result.problem);
+    const updated = { ...input, compositions: [result.sheet] };
+    expect(decodeDocument(JSON.stringify(updated))).toEqual(updated);
   });
 });
