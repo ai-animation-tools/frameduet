@@ -25,6 +25,7 @@ import { messages } from "./messages.js";
 import type { DocumentChange, FrameSelection } from "./history.js";
 import {
   changeSheet,
+  defaultCanvas,
   copyFrame,
   newFrame,
   newSheet,
@@ -43,6 +44,10 @@ import { SliceControls } from "./SliceControls.js";
 import type { SliceOutput } from "./SliceExport.js";
 import { SliceSurface } from "./SliceSurface.js";
 import { useSlice } from "./slice.js";
+import { layoutFrames, type LayoutGeometry } from "./layouts.js";
+import { AutoLayoutControls } from "./AutoLayoutControls.js";
+import { autoLayoutFrames } from "./autoLayout.js";
+import { TemplateControls, type TemplateLibrary } from "./TemplateControls.js";
 
 const modes = ["assemble", "slice"] as const;
 
@@ -60,6 +65,7 @@ export interface WorkspaceEditing {
   canRedo: boolean;
   output?: SheetOutput;
   sliceOutput?: SliceOutput;
+  layouts?: TemplateLibrary;
 }
 
 export interface WorkspaceProps {
@@ -148,6 +154,7 @@ export function Workspace({ document, language, theme, library, editing, active 
   const [material, selectMaterial] = useState<Reference<SourceKind>>();
   const materialTarget = useRef<MaterialTarget>(null);
   const [compositionId, selectComposition] = useState<string>();
+  const [layoutPredecessors, setLayoutPredecessors] = useState<ReadonlyMap<string, string>>(() => new Map());
   const [frameSelection, selectFrame] = useState<FrameSelection>();
   const [draft, setDraft] = useState<{ base: Composition; sheet: Composition }>();
   const [cropDraft, setCropDraft] = useState<{ base: Frame; content: FrameContent }>();
@@ -164,7 +171,14 @@ export function Workspace({ document, language, theme, library, editing, active 
   const [noSpace, setNoSpace] = useState(false);
   const [full, setFull] = useState(false);
   const root = useRef<HTMLDivElement>(null);
-  const sheet = document.compositions.find(({ id }) => id === compositionId) ?? document.compositions[0];
+  let shownCompositionId = compositionId;
+  let selectedSheet: Composition | undefined;
+  while (shownCompositionId) {
+    selectedSheet = document.compositions.find(({ id }) => id === shownCompositionId);
+    if (selectedSheet) break;
+    shownCompositionId = layoutPredecessors.get(shownCompositionId);
+  }
+  const sheet = selectedSheet ?? document.compositions[0];
   const selectedFrame =
     sheet && frameSelection?.compositionId === sheet.id
       ? sheet.frames.find(({ id }) => id === frameSelection.frameId)
@@ -305,6 +319,41 @@ export function Workspace({ document, language, theme, library, editing, active 
     selectComposition(target.id);
     selectFrame({ compositionId: target.id, frameId: frame.id });
     setNoSpace(false);
+  }
+
+  function applyLayoutToSheet(name: string, frames: readonly Frame[]) {
+    if (!editing) return;
+    if (sheet && !sheet.frames.length) {
+      editing.apply(changeSheet(sheet.id, (current) => ({ ...current, frames })));
+      switchSheet(sheet.id);
+      return;
+    }
+    const composition = { ...newSheet(name), ...(sheet && { canvas: sheet.canvas }), frames };
+    editing.apply((current) => ({ ...current, compositions: [...current.compositions, composition] }));
+    if (sheet) setLayoutPredecessors((current) => new Map(current).set(composition.id, sheet.id));
+    switchSheet(composition.id);
+  }
+
+  function applyTemplate(geometry: LayoutGeometry, name: string) {
+    if (mode === "slice") {
+      if (!slice) return false;
+      const frames = layoutFrames(geometry, slice.sheet.canvas);
+      if (!frames) return false;
+      slice.cancel();
+      slice.commit(slice.sheet, { ...slice.sheet, frames: [...slice.sheet.frames, ...frames] });
+    } else {
+      const frames = layoutFrames(geometry, sheet?.canvas ?? defaultCanvas);
+      if (!frames) return false;
+      applyLayoutToSheet(name, frames);
+    }
+    return true;
+  }
+
+  function arrangeMaterials(sources: readonly Reference<SourceKind>[]) {
+    const frames = autoLayoutFrames(document, sources, sheet?.canvas ?? defaultCanvas);
+    if (!frames) return false;
+    applyLayoutToSheet(t("autoLayout"), frames);
+    return true;
   }
 
   function nameSheet() {
@@ -736,28 +785,49 @@ export function Workspace({ document, language, theme, library, editing, active 
           style={{ ...panelStyle, borderInlineStart: line }}
         >
           <h2 style={titleStyle}>{t("inspector")}</h2>
-          {editing && mode === "assemble" && (sheet || editing.canRedo) && (
+          {editing && mode === "assemble" && (
             <div style={{ display: "grid", gap: 8, marginTop: 16 }}>
-              <div style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>
-                <button
-                  type="button"
-                  style={buttonStyle}
-                  disabled={!editing.canUndo && !crop}
-                  onClick={() => {
-                    history("undo");
-                  }}
-                >
-                  {t("undo")}
-                </button>
-                <button
-                  type="button"
-                  style={buttonStyle}
-                  disabled={!editing.canRedo || !!crop}
-                  onClick={() => history("redo")}
-                >
-                  {t("redo")}
-                </button>
-              </div>
+              {(sheet || editing.canRedo) && (
+                <div style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>
+                  <button
+                    type="button"
+                    style={buttonStyle}
+                    disabled={!editing.canUndo && !crop}
+                    onClick={() => {
+                      history("undo");
+                    }}
+                  >
+                    {t("undo")}
+                  </button>
+                  <button
+                    type="button"
+                    style={buttonStyle}
+                    disabled={!editing.canRedo || !!crop}
+                    onClick={() => history("redo")}
+                  >
+                    {t("redo")}
+                  </button>
+                </div>
+              )}
+              <TemplateControls
+                active={active}
+                sheet={sheet}
+                library={editing.layouts}
+                button={buttonStyle}
+                t={t}
+                newSheet={!!sheet?.frames.length}
+                apply={applyTemplate}
+              />
+              {(document.originals.length > 0 || document.fragments.length > 0) && (
+                <AutoLayoutControls
+                  document={document}
+                  active={active}
+                  newSheet={!!sheet?.frames.length}
+                  button={buttonStyle}
+                  t={t}
+                  apply={arrangeMaterials}
+                />
+              )}
               {sheet && (
                 <SheetControls
                   key={sheet.id}
@@ -808,14 +878,24 @@ export function Workspace({ document, language, theme, library, editing, active 
             <div style={{ marginTop: 16 }}>
               <p style={{ margin: 0 }}>{sliceOriginal.name}</p>
               {editing && (
-                <SliceControls
-                  key={sliceOriginal.id}
-                  active={active}
-                  markup={slice}
-                  apply={editing.apply}
-                  button={buttonStyle}
-                  t={t}
-                />
+                <div key={sliceOriginal.id} style={{ marginTop: 16 }}>
+                  <TemplateControls
+                    active={active}
+                    sheet={slice.sheet}
+                    library={editing.layouts}
+                    button={buttonStyle}
+                    t={t}
+                    newSheet={false}
+                    apply={applyTemplate}
+                  />
+                  <SliceControls
+                    active={active}
+                    markup={slice}
+                    apply={editing.apply}
+                    button={buttonStyle}
+                    t={t}
+                  />
+                </div>
               )}
             </div>
           ) : selected && area ? (

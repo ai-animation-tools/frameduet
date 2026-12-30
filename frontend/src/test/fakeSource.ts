@@ -1,8 +1,9 @@
 // DataSource для тестов: каждый метод — vi.fn с поведением по умолчанию поверх
 // состояния в памяти, события отправляет сам тест через emit*.
-import { emptyDocument } from "../../editor/src";
+import { emptyDocument, type NamedLayout } from "../../editor/src";
 import { vi } from "vitest";
 import {
+  AppError,
   UpdateFormat,
   UpdateState,
   type Crash,
@@ -41,6 +42,8 @@ export function createFakeSource(
     update?: UpdateStatus;
   } = {},
 ) {
+  let layouts: readonly NamedLayout[] = [];
+  let layoutId = 1;
   let settings: Settings = structuredClone(init.settings ?? defaultSettings);
   const broken = init.broken ?? false;
   const update = new Set<(s: UpdateStatus) => void>();
@@ -93,6 +96,22 @@ export function createFakeSource(
       written: files.map(({ name }) => name),
       failed: [],
     })),
+    listLayouts: vi.fn<DataSource["listLayouts"]>(async () => layouts),
+    addLayout: vi.fn<DataSource["addLayout"]>(async (name, geometry) => {
+      const layout = { id: String(layoutId++), name, geometry };
+      layouts = [...layouts, layout];
+      return layout;
+    }),
+    renameLayout: vi.fn<DataSource["renameLayout"]>(async (id, name) => {
+      const layout = layouts.find((entry) => entry.id === id);
+      if (!layout) throw new AppError("layouts.missing");
+      const renamed = { ...layout, name };
+      layouts = layouts.map((entry) => (entry === layout ? renamed : entry));
+      return renamed;
+    }),
+    deleteLayout: vi.fn<DataSource["deleteLayout"]>(async (id) => {
+      layouts = layouts.filter((entry) => entry.id !== id);
+    }),
     getSettings: vi.fn(async () => view()),
     saveSettings: vi.fn(async (s: Settings) => {
       settings = structuredClone(s);

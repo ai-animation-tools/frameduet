@@ -24,6 +24,11 @@ var Areas = []kitdocs.Area{
 		Packages: []string{"internal/appinfo", "internal/settings"},
 	},
 	{
+		Title:    "Библиотека шаблонов",
+		Docs:     []string{"docs/development.md#рабочее-пространство", "docs/development.md#каталоги-и-переменные-окружения"},
+		Packages: []string{"internal/layouts"},
+	},
+	{
 		Title: "Рабочий стол",
 		Docs:  []string{"docs/desktop.md"},
 		Paths: []string{"desktop.go"},

@@ -76,6 +76,10 @@ export const en: Dictionary = {
   "errors.library.import-failed": "Could not copy “{name}” to the working library.",
   "errors.library.pick-failed": "Could not open the image selection dialog.",
   "errors.library.read-failed": "The image “{name}” is unavailable.",
+  "errors.layouts.invalid": "Enter a name and check the frame boundaries.",
+  "errors.layouts.missing": "The template is no longer in the library.",
+  "errors.layouts.read-failed": "Could not read the template library.",
+  "errors.layouts.write-failed": "Could not write the template library.",
 
   "project.commands": "Project commands",
   "project.new": "New project",

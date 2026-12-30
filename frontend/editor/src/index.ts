@@ -35,3 +35,5 @@ export {
   type SourceKind,
 } from "./document.js";
 export { DocumentEditor, type DocumentChange, type FrameSelection } from "./history.js";
+export type { LayoutGeometry, NamedLayout } from "./layouts.js";
+export type { TemplateLibrary } from "./TemplateControls.js";

@@ -78,6 +78,10 @@ export const ru = {
   "errors.library.import-failed": "Не удалось скопировать «{name}» в рабочую библиотеку.",
   "errors.library.pick-failed": "Не удалось открыть диалог выбора изображений.",
   "errors.library.read-failed": "Изображение «{name}» недоступно.",
+  "errors.layouts.invalid": "Введите имя и проверьте границы рамок.",
+  "errors.layouts.missing": "Шаблон уже удалён из библиотеки.",
+  "errors.layouts.read-failed": "Не удалось прочитать библиотеку шаблонов.",
+  "errors.layouts.write-failed": "Не удалось записать библиотеку шаблонов.",
 
   "project.commands": "Команды проекта",
   "project.new": "Новый проект",

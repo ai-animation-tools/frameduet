@@ -28,6 +28,7 @@ import (
 
 	"github.com/ai-animation-tools/frameduet/internal/app"
 	"github.com/ai-animation-tools/frameduet/internal/appinfo"
+	"github.com/ai-animation-tools/frameduet/internal/layouts"
 	"github.com/ai-animation-tools/frameduet/internal/settings"
 	"github.com/ai-animation-tools/frameduet/project"
 )
@@ -141,6 +142,7 @@ func run() int {
 		},
 	})
 	settingsService := app.NewSettingsService(app.SettingsOptions{Store: store, Log: log})
+	layoutService := app.NewLayoutService(layouts.New(filepath.Join(dirs.Data, "layouts.json")), log)
 
 	// window объявлен до application.New: повторный запуск показывает окно,
 	// которое создаётся после.
@@ -228,6 +230,7 @@ func run() int {
 	services := []application.Service{
 		application.NewService(appService),
 		application.NewService(settingsService),
+		application.NewService(layoutService),
 		application.NewService(libraryService),
 		application.NewService(exportService),
 		application.NewService(projectService),

@@ -31,6 +31,10 @@ export function HomePage() {
   const redo = useApp((s) => s.redoDocument);
   const canUndo = useApp((s) => s.canUndo);
   const canRedo = useApp((s) => s.canRedo);
+  const layouts = useApp((s) => s.layouts);
+  const addLayout = useApp((s) => s.addLayout);
+  const renameLayout = useApp((s) => s.renameLayout);
+  const deleteLayout = useApp((s) => s.deleteLayout);
   const savePNG = useApp((s) => s.savePNG);
   const savePNGs = useApp((s) => s.savePNGs);
   const imageSource = useCallback(
@@ -62,6 +66,7 @@ export function HomePage() {
             redo,
             canUndo,
             canRedo,
+            layouts: { items: layouts, add: addLayout, rename: renameLayout, remove: deleteLayout },
             output: { savePNG: (png) => savePNG(png, t("export.picker.title"), t("export.picker.filename")) },
             sliceOutput: {
               savePNGs: (files) =>

@@ -11,7 +11,7 @@ import { splitRect } from "./division.js";
 import { resolveFrameGeometry, type Point, type Rect, type Size } from "./geometry.js";
 import type { DocumentChange } from "./history.js";
 
-const defaultCanvas: Composition["canvas"] = { width: 1600, height: 900, background: null };
+export const defaultCanvas: Composition["canvas"] = { width: 1600, height: 900, background: null };
 
 export const ratios = [
   [16, 9],

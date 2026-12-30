@@ -4,6 +4,7 @@ import {
   Browser,
   Clipboard,
   ExportService,
+  LayoutService,
   LibraryService,
   ProjectService,
   SettingsService,
@@ -11,8 +12,8 @@ import {
 } from "./bindings";
 import { AppError, call } from "./errors";
 import { onLibraryImported, onProjectClosing, onSettingsChanged, onUpdateStatus } from "./events";
-import { decodeDocument, encodeDocument } from "../../editor/src";
-import type { ProjectView as NativeProjectView } from "./bindings";
+import { decodeDocument, encodeDocument, type NamedLayout } from "../../editor/src";
+import type { NativeLayout, ProjectView as NativeProjectView } from "./bindings";
 import { importResult, type DataSource, type ProjectView } from "./source";
 
 function pngBytes(png: Blob): Promise<string> {
@@ -34,6 +35,10 @@ function projectView(view: NativeProjectView | null): ProjectView {
     document: decodeDocument(JSON.stringify(view.document)),
     originals: view.originals ?? [],
   };
+}
+
+function namedLayout({ id, name, geometry }: NativeLayout): NamedLayout {
+  return { id, name, geometry: { ...geometry, rectangles: geometry.rectangles ?? [] } };
 }
 
 export const wailsSource: DataSource = {
@@ -68,6 +73,14 @@ export const wailsSource: DataSource = {
       const { canceled, written, failed } = await ExportService.SavePNGs(inputs, labels);
       return { canceled, written: written ?? [], failed: failed ?? [] };
     }),
+
+  listLayouts: () => call(() => LayoutService.List()).then((items) => (items ?? []).map(namedLayout)),
+  addLayout: (name, geometry) =>
+    call(() => LayoutService.Add(name, { ...geometry, rectangles: [...geometry.rectangles] })).then(
+      namedLayout,
+    ),
+  renameLayout: (id, name) => call(() => LayoutService.Rename(id, name)).then(namedLayout),
+  deleteLayout: (id) => call(() => LayoutService.Delete(id)),
 
   getSettings: () => call(() => SettingsService.Get()),
   saveSettings: (s) => call(() => SettingsService.Save(s)),

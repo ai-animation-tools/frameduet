@@ -27,6 +27,8 @@ const (
 	CodeProjectSave          = "project.save-failed"
 	CodeProjectFolder        = "project.folder-occupied"
 	CodeProjectDraft         = "project.draft-failed"
+	CodeLayoutsRead          = "layouts.read-failed"
+	CodeLayoutsWrite         = "layouts.write-failed"
 	CodeProjectRecover       = "project.recover-failed"
 )
 
@@ -40,9 +42,9 @@ func toError(err error, fallback string) error {
 	switch {
 	case err == nil:
 		return nil
-	case errors.Is(err, kitsettings.ErrBroken):
+	case fallback == CodeSettingsWrite && errors.Is(err, kitsettings.ErrBroken):
 		return apperr.Wrap(err, CodeSettingsBroken)
-	case errors.Is(err, kitsettings.ErrNewerVersion):
+	case fallback == CodeSettingsWrite && errors.Is(err, kitsettings.ErrNewerVersion):
 		return apperr.Wrap(err, CodeSettingsNewerVersion)
 	default:
 		return apperr.From(err, fallback)

@@ -3,12 +3,14 @@
 
 import * as AppService from "./appservice.js";
 import * as ExportService from "./exportservice.js";
+import * as LayoutService from "./layoutservice.js";
 import * as LibraryService from "./libraryservice.js";
 import * as ProjectService from "./projectservice.js";
 import * as SettingsService from "./settingsservice.js";
 export {
     AppService,
     ExportService,
+    LayoutService,
     LibraryService,
     ProjectService,
     SettingsService

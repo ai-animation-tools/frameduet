@@ -24,6 +24,14 @@
 | [`internal/appinfo`](../internal/appinfo) | Имена приложения. |
 | [`internal/settings`](../internal/settings) | Схема настроек приложения, их умолчания и проверка. |
 
+## Библиотека шаблонов
+
+Документы: [docs/development.md#рабочее-пространство](development.md#рабочее-пространство), [docs/development.md#каталоги-и-переменные-окружения](development.md#каталоги-и-переменные-окружения).
+
+| Пакет | Назначение |
+| --- | --- |
+| [`internal/layouts`](../internal/layouts) | Хранит пользовательские шаблоны раскладок отдельно от проекта. |
+
 ## Рабочий стол
 
 Документы: [docs/desktop.md](desktop.md).

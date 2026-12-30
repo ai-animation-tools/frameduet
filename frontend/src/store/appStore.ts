@@ -6,6 +6,7 @@ import {
   DocumentEditor,
   emptyDocument,
   type DocumentChange,
+  type NamedLayout,
   type ProjectDocument,
   type SliceExportResult,
 } from "../../editor/src";
@@ -74,6 +75,10 @@ export interface AppState {
   redoDocument(): void;
   savePNG(png: Blob, title: string, filename: string): Promise<boolean>;
   savePNGs(...args: Parameters<DataSource["savePNGs"]>): Promise<SliceExportResult | false>;
+  layouts: readonly NamedLayout[];
+  addLayout(...args: Parameters<DataSource["addLayout"]>): Promise<NamedLayout | false>;
+  renameLayout(...args: Parameters<DataSource["renameLayout"]>): Promise<boolean>;
+  deleteLayout(id: string): Promise<boolean>;
   library: ReadonlyMap<string, LibraryItem>;
   importing: boolean;
   pickImages(title: string, filter: string): Promise<void>;
@@ -364,6 +369,34 @@ export function createAppStore(source: DataSource): AppStore {
         });
         return result;
       },
+      layouts: [],
+      async addLayout(name, geometry) {
+        let saved: NamedLayout | false = false;
+        await run(async () => {
+          const layout = await source.addLayout(name, geometry);
+          set(({ layouts }) => ({ layouts: [...layouts, layout] }));
+          saved = layout;
+        });
+        return saved;
+      },
+      async renameLayout(id, name) {
+        let saved = false;
+        await run(async () => {
+          const layout = await source.renameLayout(id, name);
+          set(({ layouts }) => ({ layouts: layouts.map((item) => (item.id === id ? layout : item)) }));
+          saved = true;
+        });
+        return saved;
+      },
+      async deleteLayout(id) {
+        let removed = false;
+        await run(async () => {
+          await source.deleteLayout(id);
+          set(({ layouts }) => ({ layouts: layouts.filter((item) => item.id !== id) }));
+          removed = true;
+        });
+        return removed;
+      },
       library: new Map(),
       importing: false,
       async pickImages(title, filter) {
@@ -384,12 +417,13 @@ export function createAppStore(source: DataSource): AppStore {
           source.onProjectClosing(() => set({ closeRequested: true })),
           source.onSettingsChanged((settings) => set({ settings })),
         ];
-        const [info, view, update, crash, recovery] = await Promise.allSettled([
+        const [info, view, update, crash, recovery, layouts] = await Promise.allSettled([
           source.info(),
           source.getSettings(),
           source.updateStatus(),
           source.previousCrash(),
           source.hasProjectDraft(),
+          source.listLayouts(),
         ]);
         if (info.status === "fulfilled") set({ info: info.value });
         else showError(info.reason);
@@ -402,6 +436,8 @@ export function createAppStore(source: DataSource): AppStore {
         if (crash.status === "fulfilled") set({ previousCrash: crash.value });
         if (recovery.status === "fulfilled") set({ recoveryAvailable: recovery.value });
         else showError(recovery.reason);
+        if (layouts.status === "fulfilled") set({ layouts: layouts.value });
+        else showError(layouts.reason);
         set({ ready: true });
       },
 

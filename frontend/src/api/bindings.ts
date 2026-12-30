@@ -3,6 +3,7 @@
 export {
   AppService,
   ExportService,
+  LayoutService,
   LibraryService,
   ProjectService,
   SettingsService,
@@ -20,6 +21,7 @@ export type {
   ProjectView,
   SettingsView,
 } from "../../bindings/github.com/ai-animation-tools/frameduet/internal/app";
+export type { Template as NativeLayout } from "../../bindings/github.com/ai-animation-tools/frameduet/internal/layouts";
 export type { Settings, UI } from "../../bindings/github.com/ai-animation-tools/frameduet/internal/settings";
 export { UpdatesService } from "../../bindings/github.com/yarkovaleksei/go-desktop-kit/wailsx";
 export {

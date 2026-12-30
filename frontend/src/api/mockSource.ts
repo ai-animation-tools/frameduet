@@ -1,6 +1,6 @@
 // DataSource на данных в памяти: интерфейс без Go — `yarn dev` в браузере и сценарии
 // Playwright. Оригиналы принимаются через браузер, обновление имитируется таймером.
-import { emptyDocument, type ProjectDocument } from "../../editor/src";
+import { emptyDocument, type ProjectDocument, type NamedLayout } from "../../editor/src";
 import { AppError } from "./errors";
 import { createMockLibrary } from "./mockLibrary";
 import { Language, Theme, UpdateFormat, UpdateInstall, UpdateState } from "./source";
@@ -127,6 +127,8 @@ const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve,
 
 /** Создаёт источник моков с начальным состоянием opts. */
 export function createMockSource(opts: MockOptions = {}): DataSource {
+  let layouts: readonly NamedLayout[] = [];
+  let layoutId = 1;
   const format = opts.format ?? UpdateFormat.FormatDeb;
   const latest = opts.latest ?? "v1.1.0";
   const delay = opts.delay ?? 400;
@@ -272,6 +274,22 @@ export function createMockSource(opts: MockOptions = {}): DataSource {
       return { canceled: false, written: files.map(({ name }) => name), failed: [] };
     },
 
+    listLayouts: async () => layouts,
+    addLayout: async (name, geometry) => {
+      const item = { id: String(layoutId++), name: name.trim(), geometry: structuredClone(geometry) };
+      layouts = [...layouts, item];
+      return item;
+    },
+    renameLayout: async (id, name) => {
+      const item = layouts.find((entry) => entry.id === id);
+      if (!item) throw new AppError("layouts.missing");
+      const renamed = { ...item, name: name.trim() };
+      layouts = layouts.map((entry) => (entry === item ? renamed : entry));
+      return renamed;
+    },
+    deleteLayout: async (id) => {
+      layouts = layouts.filter((entry) => entry.id !== id);
+    },
     getSettings: async () => view(),
     saveSettings: async (s) => {
       if (broken) throw new AppError("settings.broken");
