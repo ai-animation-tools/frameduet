@@ -81,10 +81,68 @@ GOWORK=off go test ./...
 ### Проверки
 
 - `go test ./project` создаёт синтетический PNG, читает метку, проверяет ошибки отсутствующего и повреждённого оригинала. Тот же [тест](../project/original_test.go) можно скопировать в отдельный Go-модуль под именем его тестового пакета и запустить с `CGO_ENABLED=0` в обоих режимах подключения.
-- Штатные задачи сборки и проверки типов компилируют пакет, Vitest проверяет независимый сдвиг рамки и выреза и границы обоих прямоугольников. `wails3 task test:e2e` проверяет перетаскивание, клавиатуру, смену темы и пиксели скачанного PNG на русском и английском, при 960×600 в обеих темах.
-- Для внешнего браузерного прогона скопируйте [тестовую страницу](../frontend/editor/test/fixture.html), [запуск](../frontend/editor/test/mount.tsx) и [адаптер](../frontend/editor/test/EditorFixture.tsx) в каталог `editor/test` потребителя. В адаптере замените импорт исходника на `@frameduet/editor`, добавьте HTML-страницу в `build.rollupOptions.input` Vite рядом с `index.html` и запустите сервер потребителя. Из `frontend` FrameDuet выполните `E2E_EXTERNAL_PORT=9350 yarn test:e2e e2e/editor.spec.ts`, где 9350 — порт запущенного сервера на 127.0.0.1. При заданном `E2E_EXTERNAL_PORT` Playwright не запустит собственный Vite, если стенд остановлен. Прогон применим к серверу разработки с явной подменой и к обычной сборке, открытой через Vite Preview.
+- Штатные задачи сборки и проверки типов компилируют пакет, Vitest проверяет независимый сдвиг рамки и выреза и границы обоих прямоугольников. `wails3 task test:e2e` проверяет клавиатуру, смену темы и пиксели скачанных PNG на русском и английском, при 960×600 в обеих темах.
+- [Сценарий встраивания](../frontend/e2e/embed.spec.ts) проходит на штатной странице FrameDuet с моками и во внешней браузерной оболочке. Он импортирует один синтетический PNG, перемещает и кадрирует фото на листе, проверяет клавиатуру при смене фокуса, делит исходник на две области и сверяет геометрию, размеры и контрольные пиксели трёх PNG. Внешняя оболочка проверяет ввод в соседнем поле MUI, экспорт листа через `savePNG` и экспорт областей через `sliceOutput`.
 
-Одинаковый сценарий пройден в Chromium с React 19.3.1 в обеих оболочках, на MUI 9.5.0 с Vite 8.3.6 и TypeScript 6.0.3, а также на MUI 7.3.11 с Vite 7.3.7 и TypeScript 5.9.3. Вторая конфигурация проверена в отдельном стенде с полем ввода и панелью MUI. В сборке стенда с tarball и с локальными исходниками разрешался один физический каталог React.
+### Проверка рабочего пространства из tarball
+
+Установите Chromium для Playwright командой `yarn playwright install chromium --no-shell` из `frontend`. Из этого же каталога запустите сценарий в основной оболочке FrameDuet.
+
+```sh
+yarn test:e2e e2e/embed.spec.ts
+```
+
+Для отдельной оболочки из корня FrameDuet соберите пакет и перенесите в новый проект только [HTML-страницу](../frontend/editor/test/workspace.html), [адаптер](../frontend/editor/test/workspace.tsx) и архив пакета. В адаптере замените путь к исходнику именем установленного пакета.
+
+```sh
+frameduet_frontend="$PWD/frontend"
+consumer=$(mktemp -d)
+cd "$frameduet_frontend"
+yarn install --immutable
+yarn build:editor
+yarn workspace @frameduet/editor pack --out "$consumer/frameduet-editor.tgz"
+mkdir -p "$consumer/editor/test"
+cp editor/test/workspace.html "$consumer/editor/test/"
+sed 's|"../src/index.js"|"@frameduet/editor"|' editor/test/workspace.tsx > "$consumer/editor/test/workspace.tsx"
+cp .yarnrc.yml "$consumer/"
+cd "$consumer"
+cat > package.json <<'JSON'
+{
+  "name": "editor-consumer",
+  "private": true,
+  "type": "module",
+  "packageManager": "yarn@4.18.1"
+}
+JSON
+yarn add -E @frameduet/editor@file:./frameduet-editor.tgz react@19.3.1 react-dom@19.3.1 \
+  @mui/material@7.3.11 @emotion/react@11.14.0 @emotion/styled@11.14.1
+yarn add -DE vite@7.3.7 @vitejs/plugin-react@5.2.0 typescript@5.9.3 \
+  @types/react@19.3.0 @types/react-dom@19.3.0
+cat > vite.config.ts <<'TS'
+import react from "@vitejs/plugin-react";
+import { defineConfig } from "vite";
+
+export default defineConfig({
+  plugins: [react()],
+  build: { rollupOptions: { input: "editor/test/workspace.html" } },
+});
+TS
+yarn install --immutable
+yarn exec tsc --noEmit --strict --skipLibCheck --target ES2022 --module ESNext \
+  --moduleResolution bundler --jsx react-jsx editor/test/workspace.tsx
+yarn vite build
+yarn vite preview --host 127.0.0.1 --port 9350 --strictPort
+```
+
+В другом терминале запустите сценарий из `frontend` FrameDuet.
+
+```sh
+E2E_EXTERNAL_PORT=9350 yarn test:e2e e2e/embed.spec.ts
+```
+
+Укажите порт прослушивания Vite Preview. При заданном `E2E_EXTERNAL_PORT` Playwright обращается к внешней странице и при остановке стенда завершится ошибкой соединения. Для сохранения результатов двух прогонов задайте разные каталоги через `--output`. В каждом варианте тест пишет `Workspace.png`, `marks-01.png` и `marks-02.png`.
+
+Проверены Chromium и React 19.3.1 в обеих оболочках. Основная сборка использует MUI 9.5.0, Vite 8.3.6 и TypeScript 6.0.3. Внешняя сборка использует MUI 7.3.11, Vite 7.3.7 и TypeScript 5.9.3 и берёт редактор из `dist/index.js` установленного пакета без `resolve.alias`. В её вариантах на обоих языках и в обеих темах результаты совпадают с основной оболочкой.
 
 ## Порядок запуска
 

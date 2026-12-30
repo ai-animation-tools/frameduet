@@ -1,4 +1,4 @@
-import { readFile } from "node:fs/promises";
+import { readPNG } from "./png";
 import { expect, test } from "./fixtures";
 
 const variants = [
@@ -80,31 +80,18 @@ for (const labels of variants) {
 
       const downloading = page.waitForEvent("download");
       await page.getByRole("button", { name: labels.export }).click();
-      const download = await downloading;
-      const png = await readFile(await download.path());
-      const result = await page.evaluate(async (data) => {
-        const image = await createImageBitmap(
-          new Blob([Uint8Array.from(atob(data), (c) => c.charCodeAt(0))]),
-        );
-        const canvas = new OffscreenCanvas(image.width, image.height);
-        const context = canvas.getContext("2d", { willReadFrequently: true })!;
-        context.drawImage(image, 0, 0);
-        const points = [
-          [49, 30],
-          [50, 30],
-          [57, 57],
-          [58, 84],
-          [119, 45],
-          [120, 45],
-          [124, 34],
-          [129, 109],
-          [130, 109],
-          [129, 110],
-        ] as const;
-        const pixels = points.map(([x, y]) => Array.from(context.getImageData(x, y, 1, 1).data));
-        return { width: image.width, height: image.height, pixels };
-      }, png.toString("base64"));
-      expect(png.subarray(0, 8).toString("hex")).toBe("89504e470d0a1a0a");
+      const result = await readPNG(page, await downloading, [
+        [49, 30],
+        [50, 30],
+        [57, 57],
+        [58, 84],
+        [119, 45],
+        [120, 45],
+        [124, 34],
+        [129, 109],
+        [130, 109],
+        [129, 110],
+      ]);
       expect(result).toEqual({
         width: 320,
         height: 220,

@@ -1,4 +1,4 @@
-import { readFile } from "node:fs/promises";
+import { readPNG } from "./png";
 import type { Locator, Page } from "@playwright/test";
 import { expect, open, test } from "./fixtures";
 
@@ -26,21 +26,7 @@ async function exportPixels(page: Page, button: Locator, points: number[][], key
   const pending = page.waitForEvent("download");
   if (keyboard) await button.press("Enter");
   else await button.click();
-  const download = await pending;
-  const png = await readFile(await download.path());
-  return page.evaluate(
-    async ({ base64, points }) => {
-      const image = await createImageBitmap(
-        new Blob([Uint8Array.from(atob(base64), (char) => char.charCodeAt(0))]),
-      );
-      const canvas = new OffscreenCanvas(image.width, image.height);
-      const context = canvas.getContext("2d", { willReadFrequently: true })!;
-      context.drawImage(image, 0, 0);
-      const pixels = points.map(([x, y]) => Array.from(context.getImageData(x!, y!, 1, 1).data));
-      return { width: image.width, height: image.height, pixels };
-    },
-    { base64: png.toString("base64"), points },
-  );
+  return readPNG(page, await pending, points);
 }
 
 test.use({ viewport: { width: 960, height: 600 }, deviceScaleFactor: 2 });

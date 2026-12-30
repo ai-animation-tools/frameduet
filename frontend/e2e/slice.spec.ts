@@ -1,4 +1,4 @@
-import { readFile } from "node:fs/promises";
+import { readPNG, stripeSheet, stripColors } from "./png";
 import type { Download, Page } from "@playwright/test";
 import { expect, open, test } from "./fixtures";
 
@@ -157,48 +157,11 @@ test("три локальных деления и перетаскивание �
   await expect(height).toHaveValue("200");
 });
 
-const colors = ["#db2637", "#1789d4", "#d8bf24", "#6ac232", "#c577dd", "#157a72"];
-
 async function importStripes(page: Page) {
-  const encoded = await page.evaluate(async (colors) => {
-    const canvas = new OffscreenCanvas(328, 218);
-    const context = canvas.getContext("2d")!;
-    context.fillStyle = "#f42a9b";
-    context.fillRect(0, 0, 328, 218);
-    colors.forEach((color, i) => {
-      const x = 4 + 110 * (i % 3);
-      const y = 4 + 110 * Math.floor(i / 3);
-      context.fillStyle = color;
-      context.fillRect(x, y, 100, 100);
-      context.fillStyle = "#112233";
-      context.fillRect(x + 8, y + 12, 15, 15);
-      context.fillStyle = "#665544";
-      context.fillRect(x + 74, y + 78, 7, 14);
-    });
-    context.clearRect(132, 35, 11, 24);
-    return Array.from(new Uint8Array(await (await canvas.convertToBlob()).arrayBuffer()));
-  }, colors);
-  await importSlice(page, "stripes.png", encoded);
+  await importSlice(page, "stripes.png", await stripeSheet(page));
   await page.getByRole("spinbutton", { name: "Margins, px" }).fill("4");
   await page.getByRole("spinbutton", { name: "Spacing, px" }).fill("10");
   await page.getByRole("button", { name: "Lay out grid" }).click();
-}
-
-async function downloadPixels(page: Page, file: Download, points: [number, number][]) {
-  const png = await readFile(await file.path());
-  return page.evaluate(
-    async ({ base64, points }) => {
-      const image = await createImageBitmap(
-        new Blob([Uint8Array.from(atob(base64), (char) => char.charCodeAt(0))]),
-      );
-      const canvas = new OffscreenCanvas(image.width, image.height);
-      const context = canvas.getContext("2d", { willReadFrequently: true })!;
-      context.drawImage(image, 0, 0);
-      const pixels = points.map(([x, y]) => Array.from(context.getImageData(x, y, 1, 1).data));
-      return { width: image.width, height: image.height, pixels };
-    },
-    { base64: png.toString("base64"), points },
-  );
 }
 
 test("сохраняет два именованных фрагмента и использует их после открытия проекта", async ({ page }) => {
@@ -228,7 +191,7 @@ test("сохраняет два именованных фрагмента и и�
   async function compositionPixels() {
     const pending = page.waitForEvent("download");
     await fragment("Export PNG").click();
-    return downloadPixels(page, await pending, samples);
+    return readPNG(page, await pending, samples);
   }
   const before = await compositionPixels();
   expect(before).toMatchObject({ width: 1600, height: 900 });
@@ -260,7 +223,7 @@ test("сохраняет два именованных фрагмента и и�
   const blue = [23, 137, 212, 255];
   const clear = [0, 0, 0, 0];
   expect(
-    await downloadPixels(page, file, [
+    await readPNG(page, file, [
       [0, 0],
       [20, 35],
       [99, 99],
@@ -297,14 +260,14 @@ test("выгружает все или выбранные PNG без проек�
   await page.getByRole("button", { name: "Export all regions" }).click();
   await expect.poll(() => downloads.length).toBe(6);
   expect(downloads.map((file) => file.suggestedFilename())).toEqual(
-    colors.map((_, i) => "stripes-0" + (i + 1) + ".png"),
+    stripColors.map((_, i) => "stripes-0" + (i + 1) + ".png"),
   );
   for (const [i, file] of downloads.entries()) {
-    const color = colors[i]!.slice(1)
+    const color = stripColors[i]!.slice(1)
       .match(/../g)!
       .map((byte) => Number.parseInt(byte, 16))
       .concat(255);
-    const decoded = await downloadPixels(page, file, [
+    const decoded = await readPNG(page, file, [
       [0, 0],
       [99, 99],
       [10, 15],

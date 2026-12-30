@@ -2,7 +2,14 @@
 
 [Русский](README.md)
 
-FrameDuet is designed to combine images into sheets and split sheets into individual images. Add PNG, JPEG or WebP files to the [library](docs/desktop.md#импорт-с-диска) using the file picker or drag and drop. Select an image, add it to the sheet, set the canvas size and background, then [preview and export the PNG](docs/desktop.md#экспорт-листа). In Slice mode, [mark regions in an original](docs/desktop.md#разделение-оригинала) to reuse them in other sheets or export individual PNGs. [Save the project](docs/desktop.md#проекты-и-восстановление) to move all its sheets with their originals. If the app is interrupted, you can recover a separate draft. In Settings, you can change the theme and language, open the log folder and check for package updates. Developers can use the [shared editor](docs/development.md#подключение-редактора).
+FrameDuet combines images into sheets and splits existing sheets into regions. Choose PNG, JPEG or WebP files in the file picker or drag them into the [library](docs/desktop.md#импорт-с-диска).
+
+- **Assemble.** Place images manually or use [Auto layout or a template](docs/desktop.md#шаблоны-и-автораскладка). Drag the divider between frames, adjust the crop and review [repeated regions](docs/desktop.md#повторы-на-листе). [Preview the sheet and export a PNG](docs/desktop.md#экспорт-листа).
+- **Slice.** [Mark regions on the original](docs/desktop.md#разделение-оригинала) with a grid or draw them by hand. Export them as PNGs without saving a project, or add them to the library as named fragments for other sheets.
+
+Sheets in a project share one library. [Collections](docs/desktop.md#коллекции) group related images and sheets. To move your work, [save the project](docs/desktop.md#проекты-и-восстановление) and copy the entire folder. After a crash, you can recover a separate draft.
+
+In Settings, you can change the theme and language, open the log folder and check for package updates. Developers can use the [shared editor](docs/development.md#подключение-редактора).
 
 The project was created from the [desktop-app-template-go-wails](https://github.com/yarkovaleksei/desktop-app-template-go-wails) template: Go, Wails 3, React and MUI, builds for Linux, Windows and macOS, updates from GitHub Releases.
 
