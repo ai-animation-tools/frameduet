@@ -4,9 +4,11 @@ import (
 	"log/slog"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"syscall"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
+	"github.com/yarkovaleksei/go-desktop-kit/appdirs"
 )
 
 // handleSignals даёт Wails штатно завершить сеанс и сохранить состояние окна.
@@ -26,4 +28,17 @@ func handleSignals(a *application.App, log *slog.Logger) func() {
 		signal.Stop(signals)
 		close(done)
 	}
+}
+
+// При старте в «Недавних» GNOME может скрывать создание папок и после
+// перехода домой. В других системах сохраняем штатный выбор начального каталога.
+func projectFolderStart(env appdirs.Env, path string) string {
+	if env.GOOS != "linux" {
+		return ""
+	}
+	if path == "" {
+		return env.Home
+	}
+	// У каждой версии своя папка. Предлагаем создать новую рядом с ней.
+	return filepath.Dir(filepath.Dir(path))
 }

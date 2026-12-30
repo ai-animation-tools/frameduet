@@ -86,7 +86,8 @@ func run() int {
 		return 2
 	}
 
-	dirs, err := appdirs.Resolve(appinfo.Slug, appinfo.EnvPrefix, appdirs.FromEnvironment())
+	env := appdirs.FromEnvironment()
+	dirs, err := appdirs.Resolve(appinfo.Slug, appinfo.EnvPrefix, env)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "каталоги приложения не определены: %v\n", err)
 		return 1
@@ -166,14 +167,13 @@ func run() int {
 		},
 	})
 
-	pickDirectory := func(title string) (string, error) {
+	directoryDialog := func(title string) *application.OpenFileDialogStruct {
 		return wailsApp.Dialog.OpenFile().
 			AttachToWindow(window).
 			SetTitle(title).
 			CanChooseFiles(false).
 			CanChooseDirectories(true).
-			CanCreateDirectories(true).
-			PromptForSingleSelection()
+			CanCreateDirectories(true)
 	}
 	exportService := app.NewExportService(app.ExportOptions{
 		Library: library, Log: log,
@@ -184,7 +184,9 @@ func run() int {
 			})
 			return dialog.AddFilter("PNG", "*.png;*.PNG").PromptForSingleSelection()
 		},
-		PickDirectory: pickDirectory,
+		PickDirectory: func(title string) (string, error) {
+			return directoryDialog(title).PromptForSingleSelection()
+		},
 		ConfirmReplace: func(ctx context.Context, labels app.PNGExportLabels, conflicts []string) bool {
 			choice := make(chan bool, 1)
 			dialog := wailsApp.Dialog.Question().
@@ -203,8 +205,9 @@ func run() int {
 		},
 	})
 
+	projects := project.NewSession(library, filepath.Join(dirs.Data, "recovery"))
 	projectService := app.NewProjectService(app.ProjectOptions{
-		Session: project.NewSession(library, filepath.Join(dirs.Data, "recovery")),
+		Session: projects,
 		Log:     log,
 		PickProject: func(title, filter string) (string, error) {
 			return wailsApp.Dialog.OpenFile().
@@ -213,7 +216,9 @@ func run() int {
 				AddFilter(filter, "*.frameduet;*.FRAMEDUET").
 				PromptForSingleSelection()
 		},
-		PickDirectory: pickDirectory,
+		PickDirectory: func(title string) (string, error) {
+			return directoryDialog(title).SetDirectory(projectFolderStart(env, projects.Path())).PromptForSingleSelection()
+		},
 		FinishClose: func() {
 			closeApproved.Store(true)
 			window.Close()
