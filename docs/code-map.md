@@ -52,6 +52,16 @@
 
 Ещё: [`frontend/e2e`](../frontend/e2e).
 
+## Интерактивный макет редактора
+
+Документы: [docs/ui.md#интерактивный-макет-редактора](ui.md#интерактивный-макет-редактора).
+
+| Страница | Назначение |
+| --- | --- |
+| [`WorkspaceDemo`](../frontend/src/pages/WorkspaceDemo/WorkspaceDemo.tsx) | Браузерный макет сборки и разделения листа на синтетических материалах. |
+
+Ещё: [`frontend/e2e/workspace.spec.ts`](../frontend/e2e/workspace.spec.ts).
+
 ## Редактор и оригиналы для внешних оболочек
 
 Документы: [docs/development.md#подключение-редактора](development.md#подключение-редактора).

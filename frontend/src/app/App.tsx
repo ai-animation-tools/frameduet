@@ -1,7 +1,7 @@
 // Корень интерфейса: словарь и тема из настроек, граница ошибок, маршруты
 // и переход по событию app:navigate из Go (пункт трея, щелчок по уведомлению).
 import { CssBaseline, ThemeProvider } from "@mui/material";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, type ComponentType } from "react";
 import { HashRouter, Navigate, Route, Routes, useNavigate } from "react-router-dom";
 import type { DataSource } from "../api";
 import { I18nProvider } from "../i18n";
@@ -33,7 +33,12 @@ function ReportReady({ source }: { source: DataSource }) {
   return null;
 }
 
-function Themed({ source }: { source: DataSource }) {
+interface ThemedProps {
+  source: DataSource;
+  WorkspaceDemo?: ComponentType;
+}
+
+function Themed({ source, WorkspaceDemo }: ThemedProps) {
   const lang = useLang();
   const theme = useAppTheme();
   const reportError = useApp((s) => s.reportError);
@@ -44,7 +49,7 @@ function Themed({ source }: { source: DataSource }) {
         <ErrorBoundary onError={(r) => void reportError(r)}>
           <HashRouter>
             <NavigateOnEvent source={source} />
-            <Shell>
+            <Shell workspace={WorkspaceDemo && <WorkspaceDemo />}>
               <Routes>
                 <Route path="/" element={<HomePage />} />
                 <Route path="/settings" element={<SettingsPage />} />
@@ -60,10 +65,10 @@ function Themed({ source }: { source: DataSource }) {
 }
 
 /** Интерфейс приложения поверх стора store и источника source. */
-export function App({ source, store }: { source: DataSource; store: AppStore }) {
+export function App({ source, store, WorkspaceDemo }: ThemedProps & { store: AppStore }) {
   return (
     <AppStoreProvider store={store}>
-      <Themed source={source} />
+      <Themed source={source} WorkspaceDemo={WorkspaceDemo} />
     </AppStoreProvider>
   );
 }

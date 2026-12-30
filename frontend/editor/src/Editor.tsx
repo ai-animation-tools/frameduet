@@ -1,4 +1,12 @@
-import { useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
+import {
+  useLayoutEffect,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type PointerEvent,
+  type RefObject,
+  type ComponentProps,
+} from "react";
 import { move, type Layout, type Size, type Target } from "./geometry.js";
 import { messages } from "./messages.js";
 
@@ -13,6 +21,61 @@ export interface EditorProps {
   language: keyof typeof messages;
   /** Получает PNG полотна или null, если браузер не смог закодировать изображение. */
   onExport: (png: Blob | null) => void;
+}
+
+interface CanvasProps extends Pick<EditorProps, "language" | "theme" | "size"> {
+  image: HTMLImageElement | HTMLCanvasElement;
+  layout: Layout;
+  canvas?: RefObject<HTMLCanvasElement | null>;
+  controls?: Pick<
+    ComponentProps<"canvas">,
+    "onKeyDown" | "onPointerDown" | "onPointerMove" | "onLostPointerCapture"
+  >;
+}
+
+/** Общее полотно для редактора и просмотра листа с управлением из оболочки. */
+export function EditorCanvas({ image, size, layout, canvas, language, theme, controls }: CanvasProps) {
+  const localCanvas = useRef<HTMLCanvasElement>(null);
+  const ref = canvas ?? localCanvas;
+  const { frame, crop } = layout;
+  const t = (key: keyof (typeof messages)["ru"]) => messages[language][key];
+  useLayoutEffect(() => {
+    const context = ref.current?.getContext("2d");
+    if (!context) return;
+    context.clearRect(0, 0, size.width, size.height);
+    context.drawImage(
+      image,
+      crop.x,
+      crop.y,
+      crop.width,
+      crop.height,
+      frame.x,
+      frame.y,
+      frame.width,
+      frame.height,
+    );
+  }, [ref, crop, frame, image, size.height, size.width]);
+
+  return (
+    <canvas
+      ref={ref}
+      width={size.width}
+      height={size.height}
+      tabIndex={controls ? 0 : undefined}
+      role={controls ? undefined : "img"}
+      aria-label={t("canvas")}
+      aria-description={controls ? t("instructions") : undefined}
+      {...controls}
+      style={{
+        display: "block",
+        height: "auto",
+        maxWidth: "100%",
+        touchAction: controls ? "none" : undefined,
+        backgroundColor: theme.background,
+        outlineColor: theme.outline,
+      }}
+    />
+  );
 }
 
 interface Drag {
@@ -40,23 +103,6 @@ export function Editor({ image, size, initialLayout, theme, language, onExport }
   const { frame, crop } = layout;
   const bounds = (target: Target) =>
     target === "frame" ? size : { width: image.naturalWidth, height: image.naturalHeight };
-
-  useLayoutEffect(() => {
-    const context = canvas.current?.getContext("2d");
-    if (!context) return;
-    context.clearRect(0, 0, size.width, size.height);
-    context.drawImage(
-      image,
-      crop.x,
-      crop.y,
-      crop.width,
-      crop.height,
-      frame.x,
-      frame.y,
-      frame.width,
-      frame.height,
-    );
-  }, [crop, frame, image, size.height, size.width]);
 
   function keyDown(event: KeyboardEvent<HTMLCanvasElement>) {
     const delta = arrows.get(event.key);
@@ -107,26 +153,20 @@ export function Editor({ image, size, initialLayout, theme, language, onExport }
 
   return (
     <div lang={language}>
-      <canvas
-        ref={canvas}
-        width={size.width}
-        height={size.height}
-        tabIndex={0}
-        aria-label={t("canvas")}
-        aria-description={t("instructions")}
-        onKeyDown={keyDown}
-        onPointerDown={pointerDown}
-        onPointerMove={pointerMove}
-        onLostPointerCapture={(event) => {
-          if (drag.current?.pointerId === event.pointerId) drag.current = null;
-        }}
-        style={{
-          display: "block",
-          height: "auto",
-          maxWidth: "100%",
-          touchAction: "none",
-          backgroundColor: theme.background,
-          outlineColor: theme.outline,
+      <EditorCanvas
+        canvas={canvas}
+        image={image}
+        size={size}
+        layout={layout}
+        language={language}
+        theme={theme}
+        controls={{
+          onKeyDown: keyDown,
+          onPointerDown: pointerDown,
+          onPointerMove: pointerMove,
+          onLostPointerCapture: (event) => {
+            if (drag.current?.pointerId === event.pointerId) drag.current = null;
+          },
         }}
       />
       <button type="button" onClick={() => canvas.current?.toBlob(onExport, "image/png")}>

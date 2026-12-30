@@ -14,9 +14,14 @@ async function start() {
 
   const root = document.getElementById("root");
   if (!root) throw new Error("нет элемента #root");
+  const demo = new URLSearchParams(window.location.search).get("demo");
+  const WorkspaceDemo =
+    import.meta.env.DEV && demo === "workspace" && source.kind === "mock"
+      ? (await import("./pages/WorkspaceDemo")).WorkspaceDemo
+      : undefined;
   createRoot(root).render(
     <StrictMode>
-      <App source={source} store={store} />
+      <App source={source} store={store} WorkspaceDemo={WorkspaceDemo} />
     </StrictMode>,
   );
 }

@@ -6,10 +6,11 @@ import { Link, useLocation } from "react-router-dom";
 import { errorText, useI18n } from "../i18n";
 import { useApp } from "../store/context";
 
-const tabs = [
+const usualTabs = [
   { path: "/", key: "nav.home" },
   { path: "/settings", key: "nav.settings" },
 ] as const;
+const workspaceTabs = [usualTabs[0], { path: "/workspace", key: "nav.workspace" }, usualTabs[1]] as const;
 
 /** Сообщение о прошлом сеансе, завершившемся не штатно; закрывается до перезапуска. */
 function PreviousCrash() {
@@ -41,14 +42,22 @@ function ErrorNotice() {
 }
 
 /** Каркас окна вокруг страницы children. */
-export function Shell({ children }: { children?: ReactNode }) {
+export function Shell({ children, workspace }: { children?: ReactNode; workspace?: ReactNode }) {
   const { t } = useI18n();
   const name = useApp((s) => s.info?.name ?? "");
   const { pathname } = useLocation();
+  const tabs = workspace ? workspaceTabs : usualTabs;
   const current = tabs.some((tab) => tab.path === pathname) ? pathname : false;
+  const inWorkspace = Boolean(workspace && pathname === "/workspace");
 
   return (
-    <Box sx={{ minHeight: "100vh", bgcolor: "background.default" }}>
+    <Box
+      sx={{
+        minHeight: "100vh",
+        bgcolor: "background.default",
+        ...(inWorkspace && { height: "100dvh", display: "flex", flexDirection: "column" }),
+      }}
+    >
       <AppBar
         position="sticky"
         color="inherit"
@@ -66,10 +75,18 @@ export function Shell({ children }: { children?: ReactNode }) {
           </Tabs>
         </Toolbar>
       </AppBar>
-      <Container maxWidth="md" component="main" sx={{ py: 3 }}>
-        <PreviousCrash />
-        {children}
-      </Container>
+      {/* Скрытый макет сохраняет правки в памяти при переходе в настройки. */}
+      {workspace && (
+        <Box component="main" hidden={!inWorkspace} sx={{ flex: 1, minHeight: 0 }}>
+          {workspace}
+        </Box>
+      )}
+      {!inWorkspace && (
+        <Container maxWidth="md" component="main" sx={{ py: 3 }}>
+          <PreviousCrash />
+          {children}
+        </Container>
+      )}
       <ErrorNotice />
     </Box>
   );
