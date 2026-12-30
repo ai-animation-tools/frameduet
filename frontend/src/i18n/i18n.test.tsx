@@ -33,22 +33,6 @@ describe("createTranslator", () => {
     expect(createTranslator("en")("settings.version")).toBe("Version ");
   });
 
-  it("русские формы множественного числа", () => {
-    const t = createTranslator("ru");
-    expect(t("home.uptime", { count: 1 })).toBe("Окно открыто 1 минуту");
-    expect(t("home.uptime", { count: 3 })).toBe("Окно открыто 3 минуты");
-    expect(t("home.uptime", { count: 5 })).toBe("Окно открыто 5 минут");
-    expect(t("home.uptime", { count: 21 })).toBe("Окно открыто 21 минуту");
-    expect(t("home.uptime", { count: 1.5 })).toBe("Окно открыто 1,5 минуты");
-  });
-
-  it("английские формы множественного числа", () => {
-    const t = createTranslator("en");
-    expect(t("home.uptime", { count: 1 })).toBe("The window has been open for 1 minute");
-    expect(t("home.uptime", { count: 2 })).toBe("The window has been open for 2 minutes");
-    expect(t("home.uptime", { count: 0 })).toBe("The window has been open for 0 minutes");
-  });
-
   it("ключ не из словаря не компилируется", () => {
     const t = createTranslator("ru");
     // @ts-expect-error ключа нет в ru.ts

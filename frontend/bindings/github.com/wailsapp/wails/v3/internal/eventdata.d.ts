@@ -15,7 +15,6 @@ import type * as updater$0 from "../../../../yarkovaleksei/go-desktop-kit/update
 declare module "@wailsio/runtime" {
     namespace Events {
         interface CustomEvents {
-            "app:navigate": string;
             "settings:changed": settings$0.Settings;
             "update:status": updater$0.Status;
         }

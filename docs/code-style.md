@@ -42,13 +42,11 @@
 | У каждого пакета комментарий `// Package`; его первое предложение — назначение пакета в карте кода | `wails3 task check:docs` |
 | У экспортируемых деклараций — комментарий о назначении и инварианте | обзором |
 | Ответы сервисов проходят `wire.Fill`: пустые срезы и карты уходят во фронтенд как `[]` и `{}`, а не `null` | обзором |
-| Тексты, которые показывает Go (трей, уведомления), — в `internal/texts`, на обоих языках | `wails3 task test:go` (`internal/texts`, `internal/archtest/texts_test.go`) |
 
 Примеры из шаблона:
 
 - Ошибка ядра с кодом — `Validate` в `internal/settings/settings.go`; перевод ошибок для фронтенда — `toError` в `internal/app/errors.go`.
 - Зависимости сервиса подставляются через опции, чтобы тест обходился без ОС: `AppOptions.OpenDir` и `SettingsOptions.Emit` в `internal/app`.
-- Код для одной ОС — `internal/texts/locale_unix.go` и `internal/texts/locale_windows.go`.
 - Долгая операция с `context.Context` — `AppService.OpenLogFolder` (запуск файлового менеджера).
 
 ## TypeScript и React

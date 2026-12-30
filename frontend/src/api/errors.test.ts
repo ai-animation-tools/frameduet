@@ -55,8 +55,9 @@ describe("call", () => {
   });
 
   it("отклоняется с AppError", async () => {
-    await expect(
-      call(() => Promise.reject(wailsError({ code: "autostart.unavailable" }))),
-    ).rejects.toMatchObject({ name: "AppError", code: "autostart.unavailable" });
+    await expect(call(() => Promise.reject(wailsError({ code: "settings.broken" })))).rejects.toMatchObject({
+      name: "AppError",
+      code: "settings.broken",
+    });
   });
 });

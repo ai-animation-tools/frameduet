@@ -7,8 +7,6 @@ import { createFakeSource } from "./fakeSource";
 /** Русский интерфейс по умолчанию: jsdom сообщает системный язык en-US. */
 export const ruSettings = {
   ui: { theme: "", language: "ru" },
-  background: false,
-  autoCheckUpdates: false,
 };
 
 /** Полное приложение с маршрутом route; ждёт, пока стор загрузится. */

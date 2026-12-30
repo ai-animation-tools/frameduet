@@ -13,8 +13,3 @@ export function progressPercent(received: number | undefined, size: number | und
   if (!size || size <= 0) return 0;
   return Math.min(100, Math.max(0, ((received ?? 0) / size) * 100));
 }
-
-/** Полных минут с момента since до now. */
-export function minutesSince(since: number, now: number): number {
-  return Math.max(0, Math.floor((now - since) / 60_000));
-}

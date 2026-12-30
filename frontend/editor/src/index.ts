@@ -1,4 +1,5 @@
 export { Editor, type EditorProps } from "./Editor.js";
+export { Workspace, type WorkspaceProps } from "./Workspace.js";
 export {
   canvasToOriginal,
   canvasToScreen,

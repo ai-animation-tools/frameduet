@@ -24,9 +24,7 @@ export const Language = { System: "", RU: "ru", EN: "en" } as const;
 
 /** Источник данных интерфейса. */
 export interface DataSource {
-  readonly kind: "wails" | "mock";
-
-  /** Название, версия, формат сборки, ОС, каталоги и наличие трея. */
+  /** Название, версия, формат сборки, ОС и каталоги. */
   info(): Promise<Info>;
   /** Первый экран отрисован; в smoke-режиме это завершает проверку запуска. */
   frontendReady(): Promise<void>;
@@ -41,9 +39,6 @@ export interface DataSource {
   getSettings(): Promise<SettingsView>;
   /** Проверить и сохранить настройки; после сохранения приходит onSettingsChanged. */
   saveSettings(s: Settings): Promise<SettingsView>;
-  /** Запуск при входе в систему: состояние читается из ОС. */
-  getAutostart(): Promise<boolean>;
-  setAutostart(on: boolean): Promise<void>;
 
   /** Текущий статус обновления, без сети. */
   updateStatus(): Promise<UpdateStatus>;
@@ -62,6 +57,4 @@ export interface DataSource {
 
   onUpdateStatus(cb: (s: UpdateStatus) => void): Unsubscribe;
   onSettingsChanged(cb: (s: Settings) => void): Unsubscribe;
-  /** Go просит открыть страницу: пункт трея, щелчок по уведомлению. */
-  onNavigate(cb: (path: string) => void): Unsubscribe;
 }

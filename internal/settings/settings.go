@@ -54,16 +54,9 @@ type UI struct {
 // Settings — все настройки приложения.
 type Settings struct {
 	UI UI `json:"ui"`
-	// Background — закрытие окна прячет его в трей, приложение продолжает
-	// работать. По умолчанию выключено (D-026).
-	Background bool `json:"background"`
-	// AutoCheckUpdates — проверять обновления при запуске и раз в сутки.
-	// По умолчанию выключено: без согласия приложение в сеть не ходит (D-031).
-	AutoCheckUpdates bool `json:"autoCheckUpdates"`
 }
 
-// Defaults возвращает настройки первого запуска: тема и язык как в системе,
-// работа в фоне и проверка обновлений выключены.
+// Defaults выбирает для первого запуска системные тему и язык.
 func Defaults() Settings {
 	return Settings{}
 }

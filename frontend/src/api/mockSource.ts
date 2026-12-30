@@ -8,13 +8,9 @@ import type { DataSource, Info, Settings, SettingsView, Unsubscribe, UpdateStatu
 export interface MockOptions {
   /** Формат сборки; пусто — сборка из исходников, обновление недоступно. */
   format?: UpdateFormat;
-  trayAvailable?: boolean;
   settings?: Partial<Settings>;
   /** Файл настроек испорчен: показаны умолчания, сохранение отказывает. */
   broken?: boolean;
-  autostart?: boolean;
-  /** Запуск при входе в систему не поддерживается: setAutostart отказывает. */
-  autostartUnavailable?: boolean;
   /** Версия последнего выпуска; совпадает с текущей — новее нет. */
   latest?: string;
   /** Проверка обновлений закончится ошибкой с этим кодом. */
@@ -32,16 +28,13 @@ const DOWNLOAD_STEPS = 5;
 
 const defaultSettings = (): Settings => ({
   ui: { theme: Theme.System, language: Language.System },
-  background: false,
-  autoCheckUpdates: false,
 });
 
 /**
  * Начальное состояние моков из параметров адреса — так сценарии Playwright задают
  * его без правки кода: `/?lang=en&theme=dark&update=ready&format=dmg#/settings`.
  * Параметры: lang, theme (настройки), format (пусто — сборка из исходников),
- * tray=0, broken=1, autostart=1, autostart=unavailable, background=1, autocheck=1,
- * latest, update (состояние), error (код ошибки проверки), delay (мс).
+ * broken=1, latest, update (состояние), error (код ошибки проверки), delay (мс).
  */
 export function mockOptionsFromSearch(search: string): MockOptions {
   const q = new URLSearchParams(search);
@@ -53,15 +46,10 @@ export function mockOptionsFromSearch(search: string): MockOptions {
   const theme = q.get("theme");
   if (theme !== null) ui.theme = theme;
   if (lang !== null || theme !== null) settings.ui = { ...defaultSettings().ui, ...ui };
-  if (q.has("background")) settings.background = q.get("background") === "1";
-  if (q.has("autocheck")) settings.autoCheckUpdates = q.get("autocheck") === "1";
   if (Object.keys(settings).length > 0) opts.settings = settings;
   const format = q.get("format");
   if (format !== null) opts.format = format as UpdateFormat;
-  if (q.get("tray") === "0") opts.trayAvailable = false;
   if (q.get("broken") === "1") opts.broken = true;
-  if (q.get("autostart") === "1") opts.autostart = true;
-  if (q.get("autostart") === "unavailable") opts.autostartUnavailable = true;
   const latest = q.get("latest");
   if (latest !== null) opts.latest = latest;
   const update = q.get("update");
@@ -136,17 +124,14 @@ export function createMockSource(opts: MockOptions = {}): DataSource {
       cache: "/home/user/.cache/frameduet",
       logs: "/home/user/.local/state/frameduet/logs",
     },
-    trayAvailable: opts.trayAvailable ?? true,
   };
 
   const base = defaultSettings();
   let settings: Settings = { ...base, ...opts.settings, ui: { ...base.ui, ...opts.settings?.ui } };
   const broken = opts.broken ?? false;
-  let autostart = opts.autostart ?? false;
 
   const updateListeners = new Set<(s: UpdateStatus) => void>();
   const settingsListeners = new Set<(s: Settings) => void>();
-  const navigateListeners = new Set<(path: string) => void>();
 
   let status: UpdateStatus = { revision: 1, state: UpdateState.StateIdle, current: VERSION, format };
   let download: ReturnType<typeof setInterval> | undefined;
@@ -203,8 +188,6 @@ export function createMockSource(opts: MockOptions = {}): DataSource {
   };
 
   return {
-    kind: "mock",
-
     info: async () => info,
     frontendReady: async () => {},
     previousCrash: async () => null,
@@ -223,11 +206,6 @@ export function createMockSource(opts: MockOptions = {}): DataSource {
       settings = structuredClone(s);
       for (const cb of settingsListeners) cb(structuredClone(settings));
       return view();
-    },
-    getAutostart: async () => autostart,
-    setAutostart: async (on) => {
-      if (opts.autostartUnavailable) throw new AppError("autostart.unavailable");
-      autostart = on;
     },
 
     updateStatus: async () => status,
@@ -283,6 +261,5 @@ export function createMockSource(opts: MockOptions = {}): DataSource {
 
     onUpdateStatus: (cb) => subscribe(updateListeners, cb),
     onSettingsChanged: (cb) => subscribe(settingsListeners, cb),
-    onNavigate: (cb) => subscribe(navigateListeners, cb),
   };
 }

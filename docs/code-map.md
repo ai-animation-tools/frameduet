@@ -23,17 +23,12 @@
 | --- | --- |
 | [`internal/appinfo`](../internal/appinfo) | Имена приложения. |
 | [`internal/settings`](../internal/settings) | Схема настроек приложения, их умолчания и проверка. |
-| [`internal/texts`](../internal/texts) | Тексты, которые показывает Go-часть приложения: пункты меню трея, уведомления, название записи автозапуска. |
 
-## Рабочий стол: трей, автозапуск, уведомления, фоновая проверка
+## Рабочий стол
 
 Документы: [docs/desktop.md](desktop.md).
 
-| Пакет | Назначение |
-| --- | --- |
-| [`internal/updatecheck`](../internal/updatecheck) | Фоновая проверка обновлений по настройке «Проверять обновления автоматически» (D-031). |
-
-Ещё: [`desktop.go`](../desktop.go), [`build/trayicon.png`](../build/trayicon.png), [`build/trayicon-template.png`](../build/trayicon-template.png).
+Ещё: [`desktop.go`](../desktop.go).
 
 ## Интерфейс: каркас
 
@@ -47,20 +42,10 @@
 
 | Страница | Назначение |
 | --- | --- |
-| [`HomePage`](../frontend/src/pages/HomePage/HomePage.tsx) | Главная страница — заглушка с названием приложения и ссылкой на документацию проекта. |
-| [`SettingsPage`](../frontend/src/pages/SettingsPage/SettingsPage.tsx) | Страница настроек — язык, тема, работа в фоне, автозапуск, автопроверка обновлений, сведения о сборке, блок обновлений и папка журнала. |
+| [`HomePage`](../frontend/src/pages/HomePage/HomePage.tsx) | Рабочее пространство редактора с документом, открытым в текущем сеансе. |
+| [`SettingsPage`](../frontend/src/pages/SettingsPage/SettingsPage.tsx) | Страница настроек — язык, тема, сведения о сборке, обновления и папка журнала. |
 
 Ещё: [`frontend/e2e`](../frontend/e2e).
-
-## Интерактивный макет редактора
-
-Документы: [docs/ui.md#интерактивный-макет-редактора](ui.md#интерактивный-макет-редактора).
-
-| Страница | Назначение |
-| --- | --- |
-| [`WorkspaceDemo`](../frontend/src/pages/WorkspaceDemo/WorkspaceDemo.tsx) | Браузерный макет сборки и разделения листа на синтетических материалах. |
-
-Ещё: [`frontend/e2e/workspace.spec.ts`](../frontend/e2e/workspace.spec.ts).
 
 ## Документ и редактор для внешних оболочек
 

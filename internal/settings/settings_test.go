@@ -20,7 +20,7 @@ func TestDefaults(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Load без файла: %v", err)
 	}
-	want := Settings{UI: UI{Theme: ThemeSystem, Language: LanguageSystem}, Background: false, AutoCheckUpdates: false}
+	want := Settings{UI: UI{Theme: ThemeSystem, Language: LanguageSystem}}
 	if got != want {
 		t.Errorf("умолчания %+v, ожидались %+v", got, want)
 	}
@@ -36,8 +36,6 @@ func TestSaveLoadEachField(t *testing.T) {
 	}{
 		{"тема", func(s *Settings) { s.UI.Theme = ThemeDark }},
 		{"язык", func(s *Settings) { s.UI.Language = LanguageRU }},
-		{"работа в фоне", func(s *Settings) { s.Background = true }},
-		{"проверка обновлений", func(s *Settings) { s.AutoCheckUpdates = true }},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -93,7 +91,7 @@ func TestSaveRejectsInvalid(t *testing.T) {
 
 func TestLoadNormalizesHandEdited(t *testing.T) {
 	st := newStore(t)
-	data := `{"version":1,"data":{"ui":{"theme":"blue","language":"de"},"background":true}}`
+	data := `{"version":1,"data":{"ui":{"theme":"blue","language":"de"}}}`
 	if err := os.WriteFile(st.Path(), []byte(data), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -101,7 +99,7 @@ func TestLoadNormalizesHandEdited(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Load: %v", err)
 	}
-	want := Settings{Background: true}
+	want := Defaults()
 	if got != want {
 		t.Errorf("прочитано %+v, ожидалось %+v", got, want)
 	}
@@ -117,7 +115,7 @@ func TestOpen(t *testing.T) {
 		t.Fatalf("файл умолчаний не создан: %v", err)
 	}
 	want := Defaults()
-	want.Background = true
+	want.UI.Theme = ThemeDark
 	if err := st.Save(want); err != nil {
 		t.Fatal(err)
 	}
@@ -151,5 +149,28 @@ func TestBrokenFileKept(t *testing.T) {
 	}
 	if err := st.Save(Defaults()); !errors.Is(err, kitsettings.ErrBroken) {
 		t.Errorf("Save поверх испорченного файла: %v", err)
+	}
+}
+
+func TestOpenSettingsWithRemovedFields(t *testing.T) {
+	st := newStore(t)
+	data := []byte(`{"version":1,"data":{"ui":{"theme":"dark","language":"ru"},"background":true,"autoCheckUpdates":true}}`)
+	if err := os.WriteFile(st.Path(), data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	want := Settings{UI: UI{Theme: ThemeDark, Language: LanguageRU}}
+	if got, err := st.Open(); err != nil || got != want {
+		t.Fatalf("Open существующего файла: %+v, %v; ожидалось %+v", got, err, want)
+	}
+	if got, err := os.ReadFile(st.Path()); err != nil || string(got) != string(data) {
+		t.Fatalf("Open изменил файл: %s, %v", got, err)
+	}
+
+	want.UI.Theme = ThemeLight
+	if err := st.Save(want); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := New(st.Path()).Open(); err != nil || got != want {
+		t.Fatalf("Open после сохранения: %+v, %v; ожидалось %+v", got, err, want)
 	}
 }

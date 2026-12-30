@@ -11,8 +11,6 @@
 //   - имена из internal/appinfo совпадают с повторёнными вне Go: build/config.yml,
 //     Taskfile.yml, frontend/index.html, nfpm, файл .desktop,
 //     scripts/smoke-desktop.sh;
-//   - у каждого ключа, с которым Go-код вызывает texts.T (трей, уведомления,
-//     автозапуск), есть текст на всех языках internal/texts;
 //   - README.md и README.en.md состоят из одинаковых разделов, а имена пакетов
 //     и файлов сумм в них совпадают с updater.Naming для RELEASE_FORMATS;
 //   - у каждого скилла .agents/skills/<имя> есть SKILL.md с name, равным имени

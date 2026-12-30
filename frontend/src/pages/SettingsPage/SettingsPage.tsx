@@ -1,21 +1,9 @@
-import {
-  Alert,
-  Button,
-  FormControlLabel,
-  FormHelperText,
-  Paper,
-  Stack,
-  Switch,
-  ToggleButton,
-  ToggleButtonGroup,
-  Typography,
-} from "@mui/material";
+import { Alert, Button, Paper, Stack, ToggleButton, ToggleButtonGroup, Typography } from "@mui/material";
 import type { ReactNode } from "react";
 import { Language, Theme } from "../../api";
 import { AppUpdates } from "../../components/AppUpdates";
 import { useI18n, type MessageKey } from "../../i18n";
 import { useApp, useAppStore } from "../../store/context";
-import { useTrayAvailable } from "../../store/selectors";
 
 const languages: { value: string; key: MessageKey }[] = [
   { value: Language.System, key: "settings.language.system" },
@@ -71,16 +59,13 @@ function Choice(props: {
 }
 
 /**
- * Страница настроек — язык, тема, работа в фоне, автозапуск, автопроверка
- * обновлений, сведения о сборке, блок обновлений и папка журнала.
+ * Страница настроек — язык, тема, сведения о сборке, обновления и папка журнала.
  */
 export function SettingsPage() {
   const { t } = useI18n();
   const settings = useApp((s) => s.settings);
   const broken = useApp((s) => s.settingsBroken);
-  const autostart = useApp((s) => s.autostart);
   const info = useApp((s) => s.info);
-  const tray = useTrayAvailable();
   // Действия берутся из стора без подписки: страница перерисовывается только от данных.
   const actions = useAppStore().getState();
 
@@ -104,49 +89,6 @@ export function SettingsPage() {
           options={themes}
           onChange={(v) => void actions.setTheme(v)}
         />
-      </Section>
-
-      <Section title={t("settings.behavior")}>
-        <div>
-          <FormControlLabel
-            disabled={!tray}
-            control={
-              <Switch
-                checked={tray && settings.background}
-                onChange={(e) => void actions.setBackground(e.target.checked)}
-                slotProps={{ input: { "aria-describedby": tray ? undefined : "background-help" } }}
-              />
-            }
-            label={t("settings.background")}
-          />
-          {!tray && <FormHelperText id="background-help">{t("settings.background.noTray")}</FormHelperText>}
-        </div>
-        {/* Обёртка как у соседних переключателей: Stack обнуляет отрицательный отступ FormControlLabel. */}
-        <div>
-          <FormControlLabel
-            disabled={autostart === null}
-            control={
-              <Switch
-                checked={autostart ?? false}
-                onChange={(e) => void actions.setAutostart(e.target.checked)}
-              />
-            }
-            label={t("settings.autostart")}
-          />
-        </div>
-        <div>
-          <FormControlLabel
-            control={
-              <Switch
-                checked={settings.autoCheckUpdates}
-                onChange={(e) => void actions.setAutoCheckUpdates(e.target.checked)}
-                slotProps={{ input: { "aria-describedby": "auto-check-help" } }}
-              />
-            }
-            label={t("settings.autoCheck")}
-          />
-          <FormHelperText id="auto-check-help">{t("settings.autoCheck.help")}</FormHelperText>
-        </div>
       </Section>
 
       <Section title={t("updates.title")}>

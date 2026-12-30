@@ -1,8 +1,7 @@
 // Icon рисует шаблонную иконку приложения: белое окно на цветной плашке.
 //
 // Цвет плашки вычисляется из слага проекта или задаётся флагом -color.
-// Программа пишет в каталог -out файлы appicon.png (1024×1024),
-// trayicon.png и trayicon-template.png (64×64).
+// Программа пишет в каталог -out файл appicon.png (1024×1024).
 //
 //	go run ./scripts/icon -slug frameduet -out build
 package main
@@ -11,7 +10,6 @@ import (
 	"bytes"
 	"flag"
 	"fmt"
-	"image"
 	"image/color"
 	"image/png"
 	"os"
@@ -20,18 +18,11 @@ import (
 	"github.com/ai-animation-tools/frameduet/internal/appinfo"
 )
 
-// Размеры файлов иконки.
-const (
-	appIconSize  = 1024
-	trayIconSize = 64
-)
+// Размер иконки.
+const appIconSize = 1024
 
-// Имена файлов в каталоге вывода.
-const (
-	appIconFile          = "appicon.png"
-	trayIconFile         = "trayicon.png"
-	trayIconTemplateFile = "trayicon-template.png"
-)
+// Имя файла в каталоге вывода.
+const appIconFile = "appicon.png"
 
 func main() {
 	slug := flag.String("slug", appinfo.Slug, "слаг проекта: из него вычисляется цвет плашки")
@@ -50,25 +41,19 @@ func run(slug, colorFlag, out string) error {
 	if err != nil {
 		return err
 	}
-	files, err := renderAll(plate)
-	if err != nil {
+	var data bytes.Buffer
+	encoder := png.Encoder{CompressionLevel: png.BestCompression}
+	if err := encoder.Encode(&data, renderApp(appIconSize, plate)); err != nil {
+		return fmt.Errorf("кодирование %s: %w", appIconFile, err)
+	}
+	if err := os.MkdirAll(out, 0o755); err != nil {
 		return err
 	}
-	return writeFiles(out, files)
-}
-
-// writeFiles создаёт каталог dir и пишет в него файлы.
-func writeFiles(dir string, files []iconFile) error {
-	if err := os.MkdirAll(dir, 0o755); err != nil {
+	path := filepath.Join(out, appIconFile)
+	if err := os.WriteFile(path, data.Bytes(), 0o644); err != nil {
 		return err
 	}
-	for _, f := range files {
-		path := filepath.Join(dir, f.name)
-		if err := os.WriteFile(path, f.data, 0o644); err != nil {
-			return err
-		}
-		fmt.Println(path)
-	}
+	fmt.Println(path)
 	return nil
 }
 
@@ -81,36 +66,4 @@ func plateColor(slug, colorFlag string) (color.RGBA, error) {
 		return color.RGBA{}, fmt.Errorf("пустой слаг: задайте -slug или -color")
 	}
 	return slugColor(slug), nil
-}
-
-type iconFile struct {
-	name string
-	data []byte
-}
-
-// renderAll рисует все файлы иконки и кодирует их в PNG.
-func renderAll(plate color.RGBA) ([]iconFile, error) {
-	return encodePNG([]namedImage{
-		{appIconFile, renderApp(appIconSize, plate)},
-		{trayIconFile, renderTray(trayIconSize)},
-		{trayIconTemplateFile, renderTrayTemplate(trayIconSize)},
-	})
-}
-
-type namedImage struct {
-	name string
-	img  image.Image
-}
-
-func encodePNG(images []namedImage) ([]iconFile, error) {
-	files := make([]iconFile, 0, len(images))
-	enc := png.Encoder{CompressionLevel: png.BestCompression}
-	for _, im := range images {
-		var buf bytes.Buffer
-		if err := enc.Encode(&buf, im.img); err != nil {
-			return nil, fmt.Errorf("кодирование %s: %w", im.name, err)
-		}
-		files = append(files, iconFile{im.name, buf.Bytes()})
-	}
-	return files, nil
 }

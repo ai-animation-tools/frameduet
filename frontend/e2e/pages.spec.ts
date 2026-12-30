@@ -5,8 +5,8 @@ const themes = [
   { theme: "dark", bg: "rgb(15, 20, 28)" },
 ];
 const langs = [
-  { lang: "ru", home: "Главная", settings: "Настройки", intro: /Заготовка главной страницы/ },
-  { lang: "en", home: "Home", settings: "Settings", intro: /placeholder home page/ },
+  { lang: "ru", editor: "Редактор", settings: "Настройки", title: "Редактор листов" },
+  { lang: "en", editor: "Editor", settings: "Settings", title: "Sheet editor" },
 ];
 
 for (const { theme, bg } of themes) {
@@ -15,15 +15,14 @@ for (const { theme, bg } of themes) {
       await open(page, "/", { theme, lang: l.lang });
       await expect(page.locator("html")).toHaveAttribute("lang", l.lang);
       await expect(page.locator("body")).toHaveCSS("background-color", bg);
-      await expect(page.getByRole("heading", { level: 1 })).toHaveText("FrameDuet");
-      await expect(page.getByText(l.intro)).toBeVisible();
+      await expect(page.getByRole("heading", { level: 1 })).toHaveText(l.title);
 
       await page.getByRole("tab", { name: l.settings }).click();
       await expect(page.getByRole("heading", { level: 1 })).toHaveText(l.settings);
       await expect(page).toHaveURL(/#\/settings$/);
 
-      await page.getByRole("tab", { name: l.home }).click();
-      await expect(page.getByRole("heading", { level: 1 })).toHaveText("FrameDuet");
+      await page.getByRole("tab", { name: l.editor }).click();
+      await expect(page.getByRole("heading", { level: 1 })).toHaveText(l.title);
     });
   }
 }
@@ -40,5 +39,5 @@ test("смена языка и темы применяется сразу", asyn
 
 test("неизвестный адрес ведёт на главную", async ({ page }) => {
   await page.goto("/?lang=ru#/nope");
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("FrameDuet");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Редактор листов");
 });

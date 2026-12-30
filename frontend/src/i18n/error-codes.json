@@ -1,7 +1,5 @@
 [
   "app.open-log-folder-failed",
-  "autostart.failed",
-  "autostart.unavailable",
   "settings.broken",
   "settings.invalid-language",
   "settings.invalid-theme",

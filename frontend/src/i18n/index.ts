@@ -63,7 +63,7 @@ export type Translate = (key: MessageKey, params?: Params) => string;
  * языка), отсутствующий параметр — пустой строкой.
  */
 export function createTranslator(lang: Lang): Translate {
-  const dict = dictionaries[lang];
+  const dict: Readonly<Record<MessageKey, Message>> = dictionaries[lang];
   const rules = new Intl.PluralRules(lang);
   const numbers = new Intl.NumberFormat(lang);
   return (key, params = {}) => {

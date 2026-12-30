@@ -22,38 +22,33 @@ func decode(t *testing.T, data []byte) image.Image {
 	return img
 }
 
-func TestRenderAll(t *testing.T) {
-	files, err := renderAll(slugColor("desktop-app"))
+func TestAppIconSizeAndEdges(t *testing.T) {
+	dir := t.TempDir()
+	if err := run("desktop-app", "", dir); err != nil {
+		t.Fatal(err)
+	}
+	files, err := os.ReadDir(dir)
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := map[string]int{
-		appIconFile:          appIconSize,
-		trayIconFile:         trayIconSize,
-		trayIconTemplateFile: trayIconSize,
+	if len(files) != 1 || files[0].Name() != appIconFile {
+		t.Fatalf("ожидался только %s, найдены %v", appIconFile, files)
 	}
-	if len(files) != len(want) {
-		t.Fatalf("файлов %d, ожидалось %d", len(files), len(want))
+	data, err := os.ReadFile(filepath.Join(dir, appIconFile))
+	if err != nil {
+		t.Fatal(err)
 	}
-	for _, f := range files {
-		t.Run(f.name, func(t *testing.T) {
-			size, ok := want[f.name]
-			if !ok {
-				t.Fatalf("лишний файл %s", f.name)
+	img := decode(t, data)
+	if b := img.Bounds(); b.Dx() != appIconSize || b.Dy() != appIconSize {
+		t.Fatalf("размер %v, ожидалось %d×%d", b.Size(), appIconSize, appIconSize)
+	}
+	// Углы и края прозрачны: знак не касается края холста.
+	for i := range appIconSize {
+		for _, p := range []image.Point{{i, 0}, {i, appIconSize - 1}, {0, i}, {appIconSize - 1, i}} {
+			if _, _, _, a := img.At(p.X, p.Y).RGBA(); a != 0 {
+				t.Fatalf("непрозрачный пиксель на краю %v", p)
 			}
-			img := decode(t, f.data)
-			if b := img.Bounds(); b.Dx() != size || b.Dy() != size {
-				t.Fatalf("размер %v, ожидалось %d×%d", b.Size(), size, size)
-			}
-			// Углы и края прозрачны: знак не касается края холста.
-			for i := range size {
-				for _, p := range []image.Point{{i, 0}, {i, size - 1}, {0, i}, {size - 1, i}} {
-					if _, _, _, a := img.At(p.X, p.Y).RGBA(); a != 0 {
-						t.Fatalf("непрозрачный пиксель на краю %v", p)
-					}
-				}
-			}
-		})
+		}
 	}
 }
 
@@ -158,20 +153,16 @@ func TestRunDeterministic(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	for _, name := range []string{
-		appIconFile, trayIconFile, trayIconTemplateFile,
-	} {
-		a, err := os.ReadFile(filepath.Join(dirs[0], name))
-		if err != nil {
-			t.Fatal(err)
-		}
-		b, err := os.ReadFile(filepath.Join(dirs[1], name))
-		if err != nil {
-			t.Fatal(err)
-		}
-		if !bytes.Equal(a, b) {
-			t.Errorf("%s: повторный запуск дал другие байты", name)
-		}
+	a, err := os.ReadFile(filepath.Join(dirs[0], appIconFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := os.ReadFile(filepath.Join(dirs[1], appIconFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(a, b) {
+		t.Errorf("%s: повторный запуск дал другие байты", appIconFile)
 	}
 
 	bad := filepath.Join(t.TempDir(), "out")

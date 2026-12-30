@@ -20,10 +20,7 @@ const (
 const samplesPerAxis = 4
 
 var (
-	white     = color.RGBA{R: 0xff, G: 0xff, B: 0xff, A: 0xff}
-	trayLight = color.RGBA{R: 0xf5, G: 0xf5, B: 0xf5, A: 0xff}
-	trayDark  = color.RGBA{R: 0x1f, G: 0x1f, B: 0x1f, A: 0xff}
-	black     = color.RGBA{A: 0xff}
+	white = color.RGBA{R: 0xff, G: 0xff, B: 0xff, A: 0xff}
 )
 
 var hexColor = regexp.MustCompile(`^#[0-9a-fA-F]{6}$`)
@@ -143,12 +140,6 @@ var (
 	appGlyph = newWindowGlyph(0.22, 0.28, 0.78, 0.72, 0.05, 0.07, 0.15)
 )
 
-// Геометрия значка трея: знак окна без плашки с тёмной обводкой.
-var (
-	trayGlyph   = newWindowGlyph(0.08, 0.18, 0.92, 0.82, 0.08, 0.10, 0.22)
-	trayOutline = 0.05
-)
-
 // renderApp рисует иконку приложения: белое окно на цветной плашке.
 func renderApp(size int, plate color.RGBA) *image.RGBA {
 	return render(size, func(x, y float64) color.RGBA {
@@ -160,31 +151,5 @@ func renderApp(size int, plate color.RGBA) *image.RGBA {
 		default:
 			return plate
 		}
-	})
-}
-
-// renderTray рисует значок трея для Linux и Windows: светлый знак с тёмной обводкой.
-func renderTray(size int) *image.RGBA {
-	return render(size, func(x, y float64) color.RGBA {
-		d := trayGlyph.sdf(x, y)
-		switch {
-		case d < 0:
-			return trayLight
-		case d < trayOutline:
-			return trayDark
-		default:
-			return color.RGBA{}
-		}
-	})
-}
-
-// renderTrayTemplate рисует одноцветный знак для строки меню macOS:
-// система использует только альфу шаблонного изображения.
-func renderTrayTemplate(size int) *image.RGBA {
-	return render(size, func(x, y float64) color.RGBA {
-		if trayGlyph.sdf(x, y) < 0 {
-			return black
-		}
-		return color.RGBA{}
 	})
 }

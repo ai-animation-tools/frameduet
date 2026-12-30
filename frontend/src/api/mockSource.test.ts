@@ -10,14 +10,12 @@ describe("mockOptionsFromSearch", () => {
   it("разбирает все параметры", () => {
     expect(
       mockOptionsFromSearch(
-        "?lang=en&theme=dark&background=1&autocheck=1&format=dmg&tray=0&broken=1&autostart=unavailable&latest=v2.0.0&update=ready&error=update.network&delay=5",
+        "?lang=en&theme=dark&format=dmg&broken=1&latest=v2.0.0&update=ready&error=update.network&delay=5",
       ),
     ).toEqual({
-      settings: { ui: { language: "en", theme: "dark" }, background: true, autoCheckUpdates: true },
+      settings: { ui: { language: "en", theme: "dark" } },
       format: "dmg",
-      trayAvailable: false,
       broken: true,
-      autostartUnavailable: true,
       latest: "v2.0.0",
       updateState: "ready",
       updateError: "update.network",

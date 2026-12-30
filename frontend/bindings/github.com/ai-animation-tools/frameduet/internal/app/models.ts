@@ -59,7 +59,6 @@ export interface Info {
     "os": string;
     "arch": string;
     "dirs": Dirs;
-    "trayAvailable": boolean;
 }
 
 /**

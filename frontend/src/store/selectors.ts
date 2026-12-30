@@ -25,8 +25,3 @@ export function useAppTheme(): Theme {
   const lang = useLang();
   return useMemo(() => createAppTheme(mode, lang), [mode, lang]);
 }
-
-/** Работа в фоне возможна только при трее: без него окно было бы не вернуть. */
-export function useTrayAvailable(): boolean {
-  return useApp((s) => s.info?.trayAvailable ?? false);
-}

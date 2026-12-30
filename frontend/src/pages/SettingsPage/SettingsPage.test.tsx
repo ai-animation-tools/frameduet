@@ -4,34 +4,11 @@ import { describe, expect, it } from "vitest";
 import { renderApp, ruSettings } from "../../test/render";
 
 describe("SettingsPage", () => {
-  it("без трея работа в фоне недоступна с пояснением", async () => {
-    await renderApp(
-      { settings: { ...ruSettings, background: true }, info: { trayAvailable: false } },
-      "/settings",
-    );
-    const sw = screen.getByRole("switch", { name: "Работать в фоне при закрытии окна" });
-    expect(sw).toBeDisabled();
-    expect(sw).not.toBeChecked();
-    expect(sw).toHaveAccessibleDescription(/нет области уведомлений/);
-  });
-
-  it("с треем переключатель фона сохраняет настройку", async () => {
-    const { source } = await renderApp(undefined, "/settings");
-    const sw = screen.getByRole("switch", { name: "Работать в фоне при закрытии окна" });
-    expect(sw).toBeEnabled();
-    await userEvent.click(sw);
-    expect(source.saveSettings).toHaveBeenLastCalledWith(expect.objectContaining({ background: true }));
-    expect(sw).toBeChecked();
-  });
-
-  it("автозапуск и автопроверка вызывают источник", async () => {
-    const { source } = await renderApp(undefined, "/settings");
-    await userEvent.click(screen.getByRole("switch", { name: "Запускать при входе в систему" }));
-    expect(source.setAutostart).toHaveBeenCalledWith(true);
-    const auto = screen.getByRole("switch", { name: "Проверять обновления автоматически" });
-    expect(auto).toHaveAccessibleDescription(/раз в сутки/);
-    await userEvent.click(auto);
-    expect(source.saveSettings).toHaveBeenLastCalledWith(expect.objectContaining({ autoCheckUpdates: true }));
+  it("доступны язык и тема", async () => {
+    await renderApp(undefined, "/settings");
+    expect(screen.getByRole("group", { name: "Язык" })).toBeVisible();
+    expect(screen.getByRole("group", { name: "Тема" })).toBeVisible();
+    expect(screen.queryByRole("switch")).not.toBeInTheDocument();
   });
 
   it("испорченный файл настроек — предупреждение", async () => {

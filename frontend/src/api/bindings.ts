@@ -23,5 +23,5 @@ export type {
   Status as UpdateStatus,
 } from "../../bindings/github.com/yarkovaleksei/go-desktop-kit/updater";
 // Модуль событий заодно регистрирует в рантайме создание данных событий.
-export { AppNavigate, SettingsChanged, UpdateStatus as UpdateStatusEvent } from "../../bindings/events";
+export { SettingsChanged, UpdateStatus as UpdateStatusEvent } from "../../bindings/events";
 export { Browser, Clipboard, Events } from "@wailsio/runtime";

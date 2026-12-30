@@ -20,7 +20,6 @@ export const fakeInfo: Info = {
   os: "linux",
   arch: "amd64",
   dirs: { config: "/c", data: "/d", cache: "/k", logs: "/l" },
-  trayAvailable: true,
 };
 
 export const statusOf = (s: Partial<UpdateStatus> & { revision: number }): UpdateStatus => ({
@@ -36,17 +35,14 @@ export function createFakeSource(
     info?: Partial<Info>;
     settings?: Settings;
     broken?: boolean;
-    autostart?: boolean;
     crash?: Crash | null;
     update?: UpdateStatus;
   } = {},
 ) {
   let settings: Settings = structuredClone(init.settings ?? defaultSettings);
   const broken = init.broken ?? false;
-  let autostart = init.autostart ?? false;
   const update = new Set<(s: UpdateStatus) => void>();
   const changed = new Set<(s: Settings) => void>();
-  const navigate = new Set<(p: string) => void>();
   const view = (): SettingsView => ({ settings: structuredClone(settings), broken });
   const sub =
     <T>(set: Set<(v: T) => void>) =>
@@ -58,7 +54,6 @@ export function createFakeSource(
     };
 
   const source = {
-    kind: "mock" as const,
     info: vi.fn(async () => ({ ...fakeInfo, ...init.info })),
     frontendReady: vi.fn(async () => {}),
     previousCrash: vi.fn(async (): Promise<Crash | null> => init.crash ?? null),
@@ -70,10 +65,6 @@ export function createFakeSource(
       for (const cb of changed) cb(structuredClone(settings));
       return view();
     }),
-    getAutostart: vi.fn(async () => autostart),
-    setAutostart: vi.fn(async (on: boolean) => {
-      autostart = on;
-    }),
     updateStatus: vi.fn(async () => init.update ?? statusOf({ revision: 1 })),
     checkUpdate: vi.fn(async () => statusOf({ revision: 2, state: UpdateState.StateChecking })),
     downloadUpdate: vi.fn(async () => statusOf({ revision: 3, state: UpdateState.StateDownloading })),
@@ -83,7 +74,6 @@ export function createFakeSource(
     copyText: vi.fn(async () => {}),
     onUpdateStatus: vi.fn(sub(update)),
     onSettingsChanged: vi.fn(sub(changed)),
-    onNavigate: vi.fn(sub(navigate)),
   } satisfies DataSource;
 
   return {
@@ -91,6 +81,5 @@ export function createFakeSource(
     source,
     emitUpdate: (s: UpdateStatus) => update.forEach((cb) => cb(s)),
     emitSettings: (s: Settings) => changed.forEach((cb) => cb(s)),
-    emitNavigate: (path: string) => navigate.forEach((cb) => cb(path)),
   };
 }

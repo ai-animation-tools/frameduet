@@ -6,11 +6,10 @@ import { Link, useLocation } from "react-router-dom";
 import { errorText, useI18n } from "../i18n";
 import { useApp } from "../store/context";
 
-const usualTabs = [
-  { path: "/", key: "nav.home" },
+const tabs = [
+  { path: "/", key: "nav.workspace" },
   { path: "/settings", key: "nav.settings" },
 ] as const;
-const workspaceTabs = [usualTabs[0], { path: "/workspace", key: "nav.workspace" }, usualTabs[1]] as const;
 
 /** Сообщение о прошлом сеансе, завершившемся не штатно; закрывается до перезапуска. */
 function PreviousCrash() {
@@ -19,7 +18,7 @@ function PreviousCrash() {
   const [hidden, setHidden] = useState(false);
   if (!crash || hidden) return null;
   return (
-    <Alert severity="warning" onClose={() => setHidden(true)} sx={{ mb: 2 }}>
+    <Alert severity="warning" onClose={() => setHidden(true)} sx={{ mx: 2, mt: 1 }}>
       {crash.startedAt
         ? t("crash.previous", { at: formatDate(crash.startedAt) })
         : t("crash.previousUnknown")}
@@ -42,20 +41,20 @@ function ErrorNotice() {
 }
 
 /** Каркас окна вокруг страницы children. */
-export function Shell({ children, workspace }: { children?: ReactNode; workspace?: ReactNode }) {
+export function Shell({ children, workspace }: { children?: ReactNode; workspace: ReactNode }) {
   const { t } = useI18n();
   const name = useApp((s) => s.info?.name ?? "");
   const { pathname } = useLocation();
-  const tabs = workspace ? workspaceTabs : usualTabs;
   const current = tabs.some((tab) => tab.path === pathname) ? pathname : false;
-  const inWorkspace = Boolean(workspace && pathname === "/workspace");
+  const inWorkspace = pathname === "/";
 
   return (
     <Box
       sx={{
-        minHeight: "100vh",
+        height: "100dvh",
         bgcolor: "background.default",
-        ...(inWorkspace && { height: "100dvh", display: "flex", flexDirection: "column" }),
+        display: "flex",
+        flexDirection: "column",
       }}
     >
       <AppBar
@@ -75,17 +74,17 @@ export function Shell({ children, workspace }: { children?: ReactNode; workspace
           </Tabs>
         </Toolbar>
       </AppBar>
-      {/* Скрытый макет сохраняет правки в памяти при переходе в настройки. */}
-      {workspace && (
-        <Box component="main" hidden={!inWorkspace} sx={{ flex: 1, minHeight: 0 }}>
-          {workspace}
-        </Box>
-      )}
+      <PreviousCrash />
+      {/* При переходе в настройки рабочее пространство остаётся смонтированным. */}
+      <Box component="main" hidden={!inWorkspace} sx={{ flex: 1, minHeight: 0 }}>
+        {workspace}
+      </Box>
       {!inWorkspace && (
-        <Container maxWidth="md" component="main" sx={{ py: 3 }}>
-          <PreviousCrash />
-          {children}
-        </Container>
+        <Box component="main" sx={{ flex: 1, minHeight: 0, overflow: "auto" }}>
+          <Container maxWidth="md" sx={{ py: 3 }}>
+            {children}
+          </Container>
+        </Box>
       )}
       <ErrorNotice />
     </Box>

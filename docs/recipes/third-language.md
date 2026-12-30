@@ -2,12 +2,13 @@
 
 ## Когда нужно
 
-Кроме русского и английского нужен ещё язык. Тексты живут в словарях фронтенда и Go (трей, уведомления, автозапуск).
+Кроме русского и английского нужен ещё язык. Тексты оболочки и общего редактора хранятся в отдельных словарях.
 
 ## Что добавить
 
 - **Фронтенд.** Словарь `frontend/src/i18n/<код>.ts` с тем же набором ключей, что `frontend/src/i18n/ru.ts` (тип ключей не даст пропустить); выбор языка и формы множественного числа — в `frontend/src/i18n/index.ts`; локаль MUI — в `createAppTheme` (`frontend/src/theme/theme.ts`); кнопка языка на странице настроек и её подпись во всех словарях.
-- **Go.** Константа языка и проверка в `internal/settings/settings.go` (`languages`, `Validate`), словарь в `internal/texts/dictionaries.go`, выбор языка системы в `internal/texts/texts.go`.
+- **Общий редактор.** Добавьте перевод в `frontend/editor/src/messages.ts` и проверьте вывод текста на новом языке.
+- **Go.** Константа языка и проверка в `internal/settings/settings.go` (`languages`, `Validate`).
 - **Коды ошибок.** Текст каждого кода из `frontend/src/i18n/error-codes.json` в новом словаре.
 - `wails3 task bindings`, если менялись типы настроек.
 
@@ -17,5 +18,5 @@
 
 ## Как проверить
 
-- `wails3 task check`: типы и тест словарей фронтенда (`frontend/src/i18n/i18n.test.tsx`) требуют полный набор ключей, тесты `internal/texts` и `internal/archtest/texts_test.go` — тексты Go на всех языках.
-- Сквозной сценарий страниц на новом языке в `frontend/e2e/pages.spec.ts`; меню трея меняет язык без перезапуска.
+- `wails3 task check`: типы и тест словарей фронтенда (`frontend/src/i18n/i18n.test.tsx`) требуют полный набор ключей.
+- Сквозной сценарий страниц на новом языке в `frontend/e2e/pages.spec.ts` и смена языка редактора без перезапуска в `frontend/e2e/workspace.spec.ts`.

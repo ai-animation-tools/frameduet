@@ -8,15 +8,9 @@ import (
 
 // События Go → фронтенд. Типы данных регистрируются в init: генератор
 // привязок выводит из них типы событий для TypeScript.
-const (
-	// EventSettingsChanged — настройки сохранены; данные — settings.Settings.
-	EventSettingsChanged = "settings:changed"
-	// EventNavigate — открыть страницу интерфейса; данные — путь маршрута,
-	// например "/settings". Шлёт Go-сторона: уведомление, пункт трея.
-	EventNavigate = "app:navigate"
-)
+// EventSettingsChanged сообщает о сохранении настроек.
+const EventSettingsChanged = "settings:changed"
 
 func init() {
 	application.RegisterEvent[settings.Settings](EventSettingsChanged)
-	application.RegisterEvent[string](EventNavigate)
 }

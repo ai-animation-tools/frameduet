@@ -18,7 +18,6 @@ import (
 	"github.com/yarkovaleksei/go-desktop-kit/applog"
 	"github.com/yarkovaleksei/go-desktop-kit/opener"
 	"github.com/yarkovaleksei/go-desktop-kit/updater"
-	"github.com/yarkovaleksei/go-desktop-kit/wailsx"
 	"github.com/yarkovaleksei/go-desktop-kit/wire"
 
 	"github.com/ai-animation-tools/frameduet/internal/appinfo"
@@ -34,11 +33,10 @@ type Info struct {
 	Version string `json:"version"`
 	// Format — формат пакета этой сборки (deb, dmg, …); пусто — сборка из
 	// исходников, обновление из приложения недоступно.
-	Format        string `json:"format"`
-	OS            string `json:"os"`
-	Arch          string `json:"arch"`
-	Dirs          Dirs   `json:"dirs"`
-	TrayAvailable bool   `json:"trayAvailable"`
+	Format string `json:"format"`
+	OS     string `json:"os"`
+	Arch   string `json:"arch"`
+	Dirs   Dirs   `json:"dirs"`
 }
 
 // Dirs — каталоги приложения.
@@ -75,8 +73,6 @@ type AppOptions struct {
 	Log     *slog.Logger
 	// Crash — applog.Log.PreviousCrash: nil, если прошлый сеанс завершён.
 	Crash *applog.Crash
-	// TrayAvailable — есть ли трей; nil — wailsx.TrayAvailable.
-	TrayAvailable func() bool
 	// OpenDir открывает каталог в файловом менеджере; nil — opener.Open.
 	OpenDir func(ctx context.Context, path string) error
 	// OnFrontendReady вызывается из FrontendReady; его задаёт smoke-режим.
@@ -93,16 +89,13 @@ func NewAppService(o AppOptions) *AppService {
 	if o.Log == nil {
 		o.Log = slog.Default()
 	}
-	if o.TrayAvailable == nil {
-		o.TrayAvailable = wailsx.TrayAvailable
-	}
 	if o.OpenDir == nil {
 		o.OpenDir = opener.Open
 	}
 	return &AppService{o: o}
 }
 
-// Info возвращает название, версию, формат сборки, ОС, каталоги и наличие трея.
+// Info возвращает название, версию, формат сборки, ОС и каталоги.
 func (s *AppService) Info() Info {
 	return wire.Fill(Info{
 		Name:    appinfo.Name,
@@ -116,7 +109,6 @@ func (s *AppService) Info() Info {
 			Cache:  s.o.Dirs.Cache,
 			Logs:   s.o.Dirs.Logs,
 		},
-		TrayAvailable: s.o.TrayAvailable(),
 	})
 }
 

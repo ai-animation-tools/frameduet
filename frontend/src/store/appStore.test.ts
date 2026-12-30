@@ -11,14 +11,13 @@ const setup = async (init?: Parameters<typeof createFakeSource>[0]) => {
 };
 
 describe("загрузка", () => {
-  it("читает сведения, настройки, автозапуск и статус обновления", async () => {
-    const settings = { ...defaultSettings, background: true, ui: { theme: "dark", language: "ru" } };
-    const { s } = await setup({ settings, autostart: true });
+  it("читает сведения, настройки и статус обновления", async () => {
+    const settings = { ui: { theme: "dark", language: "ru" } };
+    const { s } = await setup({ settings });
     expect(s().ready).toBe(true);
     expect(s().info).toEqual(fakeInfo);
     expect(s().settings).toEqual(settings);
     expect(s().settingsBroken).toBe(false);
-    expect(s().autostart).toBe(true);
     expect(s().update?.state).toBe(UpdateState.StateIdle);
     expect(s().notice).toBeNull();
   });
@@ -30,12 +29,12 @@ describe("загрузка", () => {
 
   it("ошибка загрузки — уведомление кодом, остальное загружается", async () => {
     const fake = createFakeSource();
-    fake.source.getAutostart.mockRejectedValueOnce(new AppError("autostart.failed", { detail: "dbus" }));
+    fake.source.getSettings.mockRejectedValueOnce(new AppError("settings.broken"));
     const store = createAppStore(fake.source);
     await store.getState().init();
-    expect(store.getState().autostart).toBeNull();
+    expect(store.getState().settings).toEqual(defaultSettings);
     expect(store.getState().info).toEqual(fakeInfo);
-    expect(store.getState().notice).toMatchObject({ code: "autostart.failed", params: { detail: "dbus" } });
+    expect(store.getState().notice).toMatchObject({ code: "settings.broken" });
     expect(store.getState().ready).toBe(true);
   });
 });
@@ -56,40 +55,12 @@ describe("настройки", () => {
     expect(s().settings.ui).toEqual({ theme: "dark", language: "en" });
   });
 
-  it("переключатели фона и автопроверки", async () => {
-    const { s, source } = await setup();
-    await s().setBackground(true);
-    await s().setAutoCheckUpdates(true);
-    expect(source.saveSettings).toHaveBeenLastCalledWith({
-      ...defaultSettings,
-      background: true,
-      autoCheckUpdates: true,
-    });
-    expect(s().settings.background).toBe(true);
-    expect(s().settings.autoCheckUpdates).toBe(true);
-  });
-
-  it("автозапуск переключается через источник", async () => {
-    const { s, source } = await setup();
-    await s().setAutostart(true);
-    expect(source.setAutostart).toHaveBeenCalledWith(true);
-    expect(s().autostart).toBe(true);
-  });
-
   it("ошибка сохранения откатывает значение и попадает в уведомление кодом", async () => {
     const { s, source } = await setup();
     source.saveSettings.mockRejectedValueOnce(new AppError("settings.broken"));
     await s().setTheme("dark");
     expect(s().settings.ui.theme).toBe("");
     expect(s().notice).toMatchObject({ code: "settings.broken", params: {} });
-  });
-
-  it("ошибка автозапуска откатывает переключатель", async () => {
-    const { s, source } = await setup();
-    source.setAutostart.mockRejectedValueOnce(new AppError("autostart.unavailable"));
-    await s().setAutostart(true);
-    expect(s().autostart).toBe(false);
-    expect(s().notice?.code).toBe("autostart.unavailable");
   });
 
   it("ошибка без кода — код unknown; повтор даёт новое уведомление", async () => {
@@ -106,7 +77,7 @@ describe("настройки", () => {
 });
 
 describe("события Go", () => {
-  it("смена настроек (из трея) обновляет состояние", async () => {
+  it("событие сохранения настроек обновляет состояние", async () => {
     const { s, emitSettings } = await setup();
     emitSettings({ ...defaultSettings, ui: { theme: "", language: "en" } });
     expect(s().settings.ui.language).toBe("en");
@@ -135,8 +106,8 @@ describe("события Go", () => {
   it("dispose отписывает от событий", async () => {
     const { s, emitSettings } = await setup();
     s().dispose();
-    emitSettings({ ...defaultSettings, background: true });
-    expect(s().settings.background).toBe(false);
+    emitSettings({ ui: { theme: "dark", language: "en" } });
+    expect(s().settings).toEqual(defaultSettings);
   });
 });
 

@@ -21,13 +21,12 @@ var Areas = []kitdocs.Area{
 	{
 		Title:    "Настройки и сведения о приложении",
 		Docs:     []string{"docs/development.md#настройки", "docs/development.md#каталоги-и-переменные-окружения"},
-		Packages: []string{"internal/appinfo", "internal/settings", "internal/texts"},
+		Packages: []string{"internal/appinfo", "internal/settings"},
 	},
 	{
-		Title:    "Рабочий стол: трей, автозапуск, уведомления, фоновая проверка",
-		Docs:     []string{"docs/desktop.md"},
-		Packages: []string{"internal/updatecheck"},
-		Paths:    []string{"desktop.go", "build/trayicon.png", "build/trayicon-template.png"},
+		Title: "Рабочий стол",
+		Docs:  []string{"docs/desktop.md"},
+		Paths: []string{"desktop.go"},
 	},
 	{
 		Title: "Интерфейс: каркас",
@@ -43,12 +42,6 @@ var Areas = []kitdocs.Area{
 		Docs:  []string{"docs/development.md#страница", "docs/ui.md"},
 		Pages: []string{"HomePage", "SettingsPage"},
 		Paths: []string{"frontend/e2e"},
-	},
-	{
-		Title: "Интерактивный макет редактора",
-		Docs:  []string{"docs/ui.md#интерактивный-макет-редактора"},
-		Pages: []string{"WorkspaceDemo"},
-		Paths: []string{"frontend/e2e/workspace.spec.ts"},
 	},
 	{
 		Title:    "Документ и редактор для внешних оболочек",

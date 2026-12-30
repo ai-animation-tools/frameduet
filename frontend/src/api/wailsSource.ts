@@ -1,12 +1,10 @@
 // DataSource поверх привязок Wails: используется в окне приложения.
 import { AppService, Browser, Clipboard, SettingsService, UpdatesService } from "./bindings";
 import { call } from "./errors";
-import { onNavigate, onSettingsChanged, onUpdateStatus } from "./events";
+import { onSettingsChanged, onUpdateStatus } from "./events";
 import type { DataSource } from "./source";
 
 export const wailsSource: DataSource = {
-  kind: "wails",
-
   info: () => call(() => AppService.Info()),
   frontendReady: () => call(() => AppService.FrontendReady()),
   previousCrash: () => call(() => AppService.PreviousCrash()),
@@ -15,8 +13,6 @@ export const wailsSource: DataSource = {
 
   getSettings: () => call(() => SettingsService.Get()),
   saveSettings: (s) => call(() => SettingsService.Save(s)),
-  getAutostart: () => call(() => SettingsService.Autostart()),
-  setAutostart: (on) => call(() => SettingsService.SetAutostart(on)),
 
   updateStatus: () => call(() => UpdatesService.Status()),
   checkUpdate: () => call(() => UpdatesService.Check()),
@@ -29,5 +25,4 @@ export const wailsSource: DataSource = {
 
   onUpdateStatus,
   onSettingsChanged,
-  onNavigate,
 };

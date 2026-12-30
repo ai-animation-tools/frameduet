@@ -2,7 +2,7 @@
 
 [English](README.en.md)
 
-FrameDuet предназначен для сборки и разделения листов изображений. При обычном запуске открывается базовая оболочка. Разработчикам доступен [компонент редактора](docs/development.md#подключение-редактора) с одной рамкой, кадрированием и экспортом PNG.
+FrameDuet предназначен для сборки и разделения листов изображений. При запуске открывается пустое рабочее пространство с режимами сборки и разделения. В настройках можно сменить тему и язык, открыть каталог журнала и проверить обновления пакета. Разработчикам доступен [компонент редактора](docs/development.md#подключение-редактора) с одной рамкой, кадрированием и экспортом PNG.
 
 Проект создан из шаблона [desktop-app-template-go-wails](https://github.com/yarkovaleksei/desktop-app-template-go-wails): Go, Wails 3, React и MUI, сборка под Linux, Windows и macOS, обновление через GitHub Releases.
 
@@ -60,9 +60,9 @@ wails3 task dev
 
 ```text
 main.go, desktop.go   точка входа и связка с рабочим столом
-internal/             app (сервисы Wails), appinfo, settings, texts, updatecheck,
+internal/             app (сервисы Wails), appinfo, settings,
                       repodocs (карта кода), archtest (правила репозитория)
-project/              чтение оригиналов PNG без Wails
+project/              чтение проектов и оригиналов PNG без Wails
 frontend/             React + MUI: src/ (api, store, pages, i18n, theme), editor/, e2e/, bindings/
 build/                конфигурация Wails, иконки, пакеты Linux, Windows, macOS
 scripts/              icon (генератор иконки), smoke-desktop.sh

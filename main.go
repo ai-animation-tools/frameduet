@@ -13,14 +13,11 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
-	"strings"
 	"time"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
-	"github.com/wailsapp/wails/v3/pkg/services/notifications"
 	"github.com/yarkovaleksei/go-desktop-kit/appdirs"
 	"github.com/yarkovaleksei/go-desktop-kit/applog"
-	"github.com/yarkovaleksei/go-desktop-kit/autostart"
 	"github.com/yarkovaleksei/go-desktop-kit/smoke"
 	"github.com/yarkovaleksei/go-desktop-kit/updater"
 	"github.com/yarkovaleksei/go-desktop-kit/wailsx"
@@ -71,9 +68,6 @@ func run() int {
 	showVersion := flag.Bool("version", false, "напечатать версию и выйти")
 	smokeReport := flag.String("smoke-report", "", "проверка запуска: дождаться ответа фронтенда, записать отчёт JSON в этот файл и выйти")
 	smokeTimeout := flag.Duration("smoke-timeout", defaultSmokeTimeout, "сколько проверка запуска ждёт ответа фронтенда")
-	// Значение читает wailsx.StartHidden из аргументов; флаг объявлен, чтобы
-	// разбор аргументов его принимал и показывал в -help.
-	flag.Bool(strings.TrimPrefix(wailsx.HiddenFlag, "--"), false, "запуск без окна, сразу в трей: так стартует автозапуск (D-034)")
 	flag.Parse()
 
 	format := detectFormat()
@@ -104,13 +98,9 @@ func run() int {
 	}
 	log := slog.Default()
 	log.Info("запуск", "version", version, "format", string(format), "os", runtime.GOOS, "arch", runtime.GOARCH)
-	if crash != nil {
-		log.Warn("прошлый сеанс завершился не штатно", "startedAt", crash.StartedAt)
-	}
 
 	store := settings.New(filepath.Join(dirs.Config, "settings.json"))
-	initial, err := store.Open()
-	if err != nil {
+	if _, err := store.Open(); err != nil {
 		log.Warn("настройки не прочитаны, действуют умолчания", "path", store.Path(), "error", err)
 	}
 
@@ -138,24 +128,7 @@ func run() int {
 		Crash:           crash,
 		OnFrontendReady: check.onReady(func() { wailsApp.Quit() }),
 	})
-	// desk появляется после окна; до запуска приложения настройки не
-	// сохраняются, поэтому OnChange видит его уже заданным.
-	var desk *desktop
-	settingsService := app.NewSettingsService(app.SettingsOptions{
-		Store: store,
-		Log:   log,
-		OnChange: func(v settings.Settings) {
-			if desk != nil {
-				desk.settingsChanged(v)
-			}
-		},
-		Autostart: func() autostart.Manager {
-			if desk == nil {
-				return nil
-			}
-			return desk.autostart
-		},
-	})
+	settingsService := app.NewSettingsService(app.SettingsOptions{Store: store, Log: log})
 
 	// window объявлен до application.New: повторный запуск показывает окно,
 	// которое создаётся после.
@@ -166,13 +139,6 @@ func run() int {
 		application.NewService(settingsService),
 		application.NewService(updates),
 	}
-	// Уведомления ОС — часть связки с рабочим столом: в smoke-режиме их нет.
-	var notifier *notifications.NotificationService
-	if check == nil {
-		notifier = notifications.New()
-		services = append(services, application.NewService(notifier))
-	}
-
 	wailsApp = application.New(application.Options{
 		Name:        appinfo.Name,
 		Description: appinfo.Description,
@@ -182,9 +148,7 @@ func run() int {
 		Assets: application.AssetOptions{
 			Handler: application.AssetFileServerFS(assets),
 		},
-		// Закрытие последнего окна на macOS завершает приложение. При работе в
-		// фоне окно не закрывается, а прячется (хук трея), поэтому включённая
-		// настройка фона этим не нарушается и может меняться без перезапуска.
+		// Linux и Windows завершают приложение при закрытии последнего окна по умолчанию.
 		Mac: application.MacOptions{
 			ApplicationShouldTerminateAfterLastWindowClosed: true,
 		},
@@ -199,6 +163,12 @@ func run() int {
 		}),
 	})
 
+	// Повторный запуск видит незакрытый маркер работающего окна и выходит
+	// внутри application.New. Только основной экземпляр сообщает о прошлом сбое.
+	if crash != nil {
+		log.Warn("прошлый сеанс завершился не штатно", "startedAt", crash.StartedAt)
+	}
+
 	// MinWidth и MinHeight обязательны: без них окно GTK 4 может открыться размером 1×1.
 	// Сохранённые размер, положение и разворот подставляет RestoreWindow, а
 	// TrackWindow запоминает их при закрытии и выходе (D-037). На Linux GTK 4
@@ -212,22 +182,14 @@ func run() int {
 		MinWidth:  windowMinWidth,
 		MinHeight: windowMinHeight,
 		URL:       "/",
-		// Автозапуск (--hidden) при включённой работе в фоне и доступном трее —
-		// сразу в трей, без окна; иначе окно показывается (D-034).
-		Hidden: check == nil && wailsx.StartHidden(os.Args[1:], initial.Background),
-	}
-	if windowOptions.Hidden {
-		log.Info("запуск без окна: работа в фоне, окно откроется из трея")
 	}
 	wailsx.RestoreWindow(wailsApp, &windowOptions, windowFile)
 	window = wailsApp.Window.NewWithOptions(windowOptions)
 	wailsx.TrackWindow(window, windowFile)
 
-	// Трей, уведомления, автозапуск и фоновая проверка обновлений мешали бы
-	// проверке запуска: в smoke-режиме вместо них — таймер проверки.
-	if check == nil {
-		desk = setupDesktop(wailsApp, window, store, updates, notifier, format, log)
-	} else {
+	defer handleSignals(wailsApp, log)()
+
+	if check != nil {
 		timer := time.AfterFunc(*smokeTimeout, func() {
 			check.finish(smoke.Report{Error: fmt.Sprintf("фронтенд не ответил за %s", *smokeTimeout)})
 			wailsApp.Quit()

@@ -1,8 +1,7 @@
 // Один стор приложения (zustand vanilla). Источник данных передаётся в конструктор:
 // в окне — wailsSource, в браузере — mockSource, в тестах — fakeSource.
 // Состояние живёт в Go; стор держит последний известный снимок и шлёт изменения
-// через DataSource, а события Go (смена настроек из трея, статус обновления)
-// обновляют снимок.
+// через DataSource, а события Go обновляют снимок.
 import { createStore, type StoreApi } from "zustand/vanilla";
 import {
   Language,
@@ -26,7 +25,6 @@ export interface ErrorNotice {
 }
 
 export interface AppState {
-  sourceKind: DataSource["kind"];
   /** первая загрузка закончилась (успешно или с ошибкой в notice) */
   ready: boolean;
   info: Info | null;
@@ -35,8 +33,6 @@ export interface AppState {
   settings: Settings;
   /** файл настроек испорчен: показаны умолчания, сохранение откажет */
   settingsBroken: boolean;
-  /** запуск при входе в систему; null — состояние не прочитано */
-  autostart: boolean | null;
   update: UpdateStatus | null;
   notice: ErrorNotice | null;
 
@@ -47,9 +43,6 @@ export interface AppState {
 
   setTheme(theme: string): Promise<void>;
   setLanguage(language: string): Promise<void>;
-  setBackground(on: boolean): Promise<void>;
-  setAutoCheckUpdates(on: boolean): Promise<void>;
-  setAutostart(on: boolean): Promise<void>;
 
   checkUpdate(): Promise<void>;
   downloadUpdate(): Promise<void>;
@@ -73,8 +66,6 @@ export type AppStore = StoreApi<AppState>;
 /** Настройки до загрузки и при испорченном файле — как умолчания Go. */
 export const defaultSettings: Settings = {
   ui: { theme: Theme.System, language: Language.System },
-  background: false,
-  autoCheckUpdates: false,
 };
 
 /** Создаёт стор поверх источника данных. */
@@ -127,13 +118,11 @@ export function createAppStore(source: DataSource): AppStore {
     };
 
     return {
-      sourceKind: source.kind,
       ready: false,
       info: null,
       previousCrash: null,
       settings: defaultSettings,
       settingsBroken: false,
-      autostart: null,
       update: null,
       notice: null,
 
@@ -143,10 +132,9 @@ export function createAppStore(source: DataSource): AppStore {
           source.onUpdateStatus(applyStatus),
           source.onSettingsChanged((settings) => set({ settings })),
         ];
-        const [info, view, autostart, update, crash] = await Promise.allSettled([
+        const [info, view, update, crash] = await Promise.allSettled([
           source.info(),
           source.getSettings(),
-          source.getAutostart(),
           source.updateStatus(),
           source.previousCrash(),
         ]);
@@ -155,8 +143,6 @@ export function createAppStore(source: DataSource): AppStore {
         if (view.status === "fulfilled")
           set({ settings: view.value.settings, settingsBroken: view.value.broken });
         else showError(view.reason);
-        if (autostart.status === "fulfilled") set({ autostart: autostart.value });
-        else showError(autostart.reason);
         if (update.status === "fulfilled") applyStatus(update.value);
         else showError(update.reason);
         // Отметка о прошлом сбое не главное: её ошибку не показываем.
@@ -176,19 +162,6 @@ export function createAppStore(source: DataSource): AppStore {
       setLanguage: (language) => {
         const s = get().settings;
         return saveSettings({ ...s, ui: { ...s.ui, language } });
-      },
-      setBackground: (background) => saveSettings({ ...get().settings, background }),
-      setAutoCheckUpdates: (autoCheckUpdates) => saveSettings({ ...get().settings, autoCheckUpdates }),
-
-      async setAutostart(on) {
-        const prev = get().autostart;
-        set({ autostart: on });
-        try {
-          await source.setAutostart(on);
-        } catch (err) {
-          set({ autostart: prev });
-          showError(err);
-        }
       },
 
       checkUpdate: () => updateCall(() => source.checkUpdate()),

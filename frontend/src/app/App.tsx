@@ -1,8 +1,7 @@
-// Корень интерфейса: словарь и тема из настроек, граница ошибок, маршруты
-// и переход по событию app:navigate из Go (пункт трея, щелчок по уведомлению).
+// Корень интерфейса: словарь и тема из настроек, граница ошибок и маршруты.
 import { CssBaseline, ThemeProvider } from "@mui/material";
-import { useEffect, useRef, type ComponentType } from "react";
-import { HashRouter, Navigate, Route, Routes, useNavigate } from "react-router-dom";
+import { useEffect, useRef } from "react";
+import { HashRouter, Navigate, Route, Routes } from "react-router-dom";
 import type { DataSource } from "../api";
 import { I18nProvider } from "../i18n";
 import { HomePage } from "../pages/HomePage";
@@ -12,13 +11,6 @@ import { AppStoreProvider, useApp } from "../store/context";
 import { useAppTheme, useLang } from "../store/selectors";
 import { ErrorBoundary } from "./ErrorBoundary";
 import { Shell } from "./Shell";
-
-/** Открывает страницу, которую просит Go. */
-function NavigateOnEvent({ source }: { source: DataSource }) {
-  const navigate = useNavigate();
-  useEffect(() => source.onNavigate((path) => navigate(path)), [source, navigate]);
-  return null;
-}
 
 /** Сообщает Go, что первый экран с загруженными данными отрисован (для smoke — успех). */
 function ReportReady({ source }: { source: DataSource }) {
@@ -33,12 +25,7 @@ function ReportReady({ source }: { source: DataSource }) {
   return null;
 }
 
-interface ThemedProps {
-  source: DataSource;
-  WorkspaceDemo?: ComponentType;
-}
-
-function Themed({ source, WorkspaceDemo }: ThemedProps) {
+function Themed({ source }: { source: DataSource }) {
   const lang = useLang();
   const theme = useAppTheme();
   const reportError = useApp((s) => s.reportError);
@@ -48,10 +35,8 @@ function Themed({ source, WorkspaceDemo }: ThemedProps) {
         <CssBaseline />
         <ErrorBoundary onError={(r) => void reportError(r)}>
           <HashRouter>
-            <NavigateOnEvent source={source} />
-            <Shell workspace={WorkspaceDemo && <WorkspaceDemo />}>
+            <Shell workspace={<HomePage />}>
               <Routes>
-                <Route path="/" element={<HomePage />} />
                 <Route path="/settings" element={<SettingsPage />} />
                 <Route path="*" element={<Navigate to="/" replace />} />
               </Routes>
@@ -65,10 +50,10 @@ function Themed({ source, WorkspaceDemo }: ThemedProps) {
 }
 
 /** Интерфейс приложения поверх стора store и источника source. */
-export function App({ source, store, WorkspaceDemo }: ThemedProps & { store: AppStore }) {
+export function App({ source, store }: { source: DataSource; store: AppStore }) {
   return (
     <AppStoreProvider store={store}>
-      <Themed source={source} WorkspaceDemo={WorkspaceDemo} />
+      <Themed source={source} />
     </AppStoreProvider>
   );
 }

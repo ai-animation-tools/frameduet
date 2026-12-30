@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { AppError } from "../api";
@@ -11,24 +11,16 @@ const heading = () => screen.getByRole("heading", { level: 1 });
 describe("навигация", () => {
   it("переход между страницами по вкладкам", async () => {
     await renderApp();
-    expect(heading()).toHaveTextContent("FrameDuet");
+    expect(heading()).toHaveTextContent("Редактор листов");
     await userEvent.click(screen.getByRole("tab", { name: "Настройки" }));
     expect(heading()).toHaveTextContent("Настройки");
-    await userEvent.click(screen.getByRole("tab", { name: "Главная" }));
-    expect(heading()).toHaveTextContent("FrameDuet");
-  });
-
-  it("событие app:navigate открывает страницу", async () => {
-    const { emitNavigate } = await renderApp();
-    act(() => emitNavigate("/settings"));
-    await waitFor(() => expect(heading()).toHaveTextContent("Настройки"));
-    act(() => emitNavigate("/"));
-    await waitFor(() => expect(heading()).toHaveTextContent("FrameDuet"));
+    await userEvent.click(screen.getByRole("tab", { name: "Редактор" }));
+    expect(heading()).toHaveTextContent("Редактор листов");
   });
 
   it("неизвестный адрес ведёт на главную", async () => {
     await renderApp(undefined, "/nope");
-    expect(heading()).toHaveTextContent("FrameDuet");
+    expect(heading()).toHaveTextContent("Редактор листов");
   });
 
   it("FrontendReady вызывается один раз после загрузки", async () => {
@@ -42,7 +34,7 @@ describe("язык и тема", () => {
     const { source } = await renderApp(undefined, "/settings");
     await userEvent.click(screen.getByRole("button", { name: "English" }));
     expect(heading()).toHaveTextContent("Settings");
-    expect(screen.getByRole("tab", { name: "Home" })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Editor" })).toBeInTheDocument();
     expect(document.documentElement.lang).toBe("en");
     expect(source.saveSettings).toHaveBeenLastCalledWith(
       expect.objectContaining({ ui: { theme: "", language: "en" } }),
@@ -60,7 +52,7 @@ describe("язык и тема", () => {
     await waitFor(() => expect(getComputedStyle(document.body).backgroundColor).not.toBe(before));
   });
 
-  it("смена настроек из трея меняет язык сразу", async () => {
+  it("событие сохранения настроек меняет язык сразу", async () => {
     const { emitSettings } = await renderApp(undefined, "/settings");
     act(() => emitSettings({ ...ruSettings, ui: { theme: "", language: "en" } }));
     await waitFor(() => expect(heading()).toHaveTextContent("Settings"));
@@ -127,14 +119,5 @@ describe("ошибки", () => {
     expect(report).toHaveBeenCalledWith(
       expect.objectContaining({ source: "unhandledrejection", message: "отказ" }),
     );
-  });
-});
-
-describe("главная", () => {
-  it("ссылка на документацию открывается через источник", async () => {
-    const { source } = await renderApp();
-    await userEvent.click(screen.getByRole("button", { name: "Документация проекта" }));
-    expect(source.openURL).toHaveBeenCalledWith(expect.stringContaining("github.com/"));
-    expect(within(screen.getByRole("main")).getByText("Окно открыто 0 минут")).toBeInTheDocument();
   });
 });

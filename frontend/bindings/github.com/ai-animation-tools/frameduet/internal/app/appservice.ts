@@ -23,7 +23,7 @@ export function FrontendReady(): $CancellablePromise<void> {
 }
 
 /**
- * Info возвращает название, версию, формат сборки, ОС, каталоги и наличие трея.
+ * Info возвращает название, версию, формат сборки, ОС и каталоги.
  */
 export function Info(): $CancellablePromise<$models.Info> {
     return $Call.ByID(1173595749);
