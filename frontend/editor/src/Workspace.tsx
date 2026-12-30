@@ -48,6 +48,9 @@ import { layoutFrames, type LayoutGeometry } from "./layouts.js";
 import { AutoLayoutControls } from "./AutoLayoutControls.js";
 import { autoLayoutFrames } from "./autoLayout.js";
 import { TemplateControls, type TemplateLibrary } from "./TemplateControls.js";
+import { collectionChoices, collectionTree, libraryContents } from "./collections.js";
+import { CollectionPanel } from "./CollectionPanel.js";
+import { CollectionMembership } from "./CollectionMembership.js";
 
 const modes = ["assemble", "slice"] as const;
 
@@ -119,38 +122,12 @@ function MaterialImage({
   );
 }
 
-function LibrarySection({
-  title,
-  entries,
-  empty,
-  muted,
-}: {
-  title: string;
-  entries: readonly { id: string; name: string }[];
-  empty: string;
-  muted: string;
-}) {
-  return (
-    <section>
-      <h3 style={subtitleStyle}>{title}</h3>
-      {entries.length === 0 ? (
-        <p style={{ margin: "4px 0 0", color: muted }}>{empty}</p>
-      ) : (
-        <ul style={{ margin: "4px 0 0", paddingInlineStart: 20 }}>
-          {entries.map((item) => (
-            <li key={item.id}>{item.name}</li>
-          ))}
-        </ul>
-      )}
-    </section>
-  );
-}
-
 /** Общая компоновка редактора. Режим и открытые панели не входят в документ. */
 export function Workspace({ document, language, theme, library, editing, active = true }: WorkspaceProps) {
   const [mode, setMode] = useState<(typeof modes)[number]>("assemble");
   const [libraryOpen, setLibraryOpen] = useState(true);
   const [inspectorOpen, setInspectorOpen] = useState(true);
+  const [collectionId, selectCollection] = useState<string>();
   const [material, selectMaterial] = useState<Reference<SourceKind>>();
   const materialTarget = useRef<MaterialTarget>(null);
   const [compositionId, selectComposition] = useState<string>();
@@ -197,6 +174,13 @@ export function Workspace({ document, language, theme, library, editing, active 
   const selectedImage = !area?.fragment && area && library?.imageSource(area.original.id);
   const sliceOriginal = area?.original ?? document.originals[0];
   const slice = useSlice(sliceOriginal);
+  const collection = document.collections.find(({ id }) => id === collectionId);
+  const tree = collectionTree(document.collections);
+  const choices = collectionChoices(tree);
+  const contents = libraryContents(document, collection);
+  const sheetOutside = sheet && !contents.compositions.includes(sheet);
+  const materialOutside = collection && selected && !contents.materials.some(({ item }) => item === selected);
+  const libraryPanel = useRef<HTMLElement>(null);
   const generatedLibraryId = useId();
   const libraryId = library?.dropTargetProps?.id ?? generatedLibraryId;
   const inspectorId = useId();
@@ -436,7 +420,8 @@ export function Workspace({ document, language, theme, library, editing, active 
       event.target.closest("input, textarea, select, [contenteditable], dialog")
     )
       return;
-    if (mode === "slice" && slice && event.key === "Delete") {
+    const inLibrary = libraryPanel.current?.contains(event.target);
+    if (mode === "slice" && !inLibrary && slice && event.key === "Delete") {
       event.preventDefault();
       slice.deleteSelected();
       return;
@@ -445,7 +430,7 @@ export function Workspace({ document, language, theme, library, editing, active 
     if (mod && !event.altKey && (event.code === "KeyZ" || event.code === "KeyY")) {
       event.preventDefault();
       const direction = event.code === "KeyY" || event.shiftKey ? "redo" : "undo";
-      if (mode === "slice") slice?.history(direction);
+      if (mode === "slice" && !inLibrary) slice?.history(direction);
       else history(direction);
     }
   }
@@ -535,6 +520,7 @@ export function Workspace({ document, language, theme, library, editing, active 
         }}
       >
         <aside
+          ref={libraryPanel}
           id={libraryId}
           hidden={!libraryOpen}
           aria-label={t("library")}
@@ -553,31 +539,47 @@ export function Workspace({ document, language, theme, library, editing, active 
         >
           <h2 style={titleStyle}>{t("library")}</h2>
           <div style={{ display: "grid", gap: 16, marginTop: 16 }}>
-            <LibrarySection
-              title={t("collections")}
-              entries={document.collections}
-              empty={t("noCollections")}
-              muted={theme.muted}
+            <CollectionPanel
+              tree={tree}
+              selected={collection}
+              select={selectCollection}
+              active={active}
+              apply={editing?.apply}
+              theme={theme}
+              button={buttonStyle}
+              t={t}
             />
-            {editing ? (
-              <section style={{ display: "grid", gap: 6 }}>
-                <h3 style={subtitleStyle}>{t("compositions")}</h3>
-                {sheet ? (
-                  <select
-                    aria-label={t("compositions")}
-                    style={{ ...buttonStyle, width: "100%", minWidth: 0 }}
-                    value={sheet.id}
-                    onChange={(event) => switchSheet(event.target.value)}
-                  >
-                    {document.compositions.map(({ id, name }) => (
-                      <option value={id} key={id}>
-                        {name}
-                      </option>
-                    ))}
-                  </select>
-                ) : (
+            <section aria-label={t("compositions")} style={{ display: "grid", gap: 6 }}>
+              <h3 style={subtitleStyle}>{t("compositions")}</h3>
+              {contents.compositions.length === 0 ? (
+                <>
                   <p style={{ margin: 0, color: theme.muted }}>{t("noCompositions")}</p>
-                )}
+                  {sheetOutside && (
+                    <span>
+                      {sheet.name} ({t("outsideCollection")})
+                    </span>
+                  )}
+                </>
+              ) : (
+                <select
+                  aria-label={t("compositions")}
+                  style={{ ...buttonStyle, width: "100%", minWidth: 0 }}
+                  value={sheet?.id}
+                  onChange={(event) => switchSheet(event.target.value)}
+                >
+                  {sheetOutside && (
+                    <option value={sheet.id} disabled>
+                      {sheet.name} ({t("outsideCollection")})
+                    </option>
+                  )}
+                  {contents.compositions.map(({ id, name }) => (
+                    <option value={id} key={id}>
+                      {name}
+                    </option>
+                  ))}
+                </select>
+              )}
+              {editing && (
                 <div style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>
                   <button
                     type="button"
@@ -602,15 +604,22 @@ export function Workspace({ document, language, theme, library, editing, active 
                     </button>
                   )}
                 </div>
-              </section>
-            ) : (
-              <LibrarySection
-                title={t("compositions")}
-                entries={document.compositions}
-                empty={t("noCompositions")}
-                muted={theme.muted}
-              />
-            )}
+              )}
+              {editing && sheet && (
+                <CollectionMembership
+                  key={sheet.id}
+                  collections={document.collections}
+                  choices={choices}
+                  selected={collection}
+                  member={{ kind: "composition", id: sheet.id }}
+                  name={sheet.name}
+                  active={active}
+                  apply={editing.apply}
+                  button={buttonStyle}
+                  t={t}
+                />
+              )}
+            </section>
             <section
               aria-label={t("materials")}
               style={{
@@ -629,16 +638,17 @@ export function Workspace({ document, language, theme, library, editing, active 
                   {t(library.busy ? "importBusy" : "addImages")}
                 </button>
               )}
-              {document.originals.length === 0 && document.fragments.length === 0 && (
+              {contents.materials.length === 0 && (
                 <p style={{ margin: 0, color: theme.muted }}>{t("noMaterials")}</p>
               )}
-              {library && <p style={{ margin: 0, color: theme.muted }}>{t("dropImages")}</p>}
-              {(document.originals.length > 0 || document.fragments.length > 0) && (
+              {library && (
+                <p style={{ margin: 0, color: theme.muted }}>
+                  {t(collection ? "collectionImport" : "dropImages")}
+                </p>
+              )}
+              {contents.materials.length > 0 && (
                 <ul role="list" style={{ listStyle: "none", padding: 0, margin: 0, display: "grid", gap: 4 }}>
-                  {[
-                    ...document.originals.map((item) => ({ item, kind: "original" as const })),
-                    ...document.fragments.map((item) => ({ item, kind: "fragment" as const })),
-                  ].map(({ item, kind }) => {
+                  {contents.materials.map(({ item, kind }) => {
                     const imageSource = kind === "original" ? library?.imageSource(item.id) : undefined;
                     const pressed = material?.id === item.id && material.kind === kind;
                     return (
@@ -679,10 +689,29 @@ export function Workspace({ document, language, theme, library, editing, active 
                   })}
                 </ul>
               )}
+              {materialOutside && (
+                <span>
+                  {selected.name} ({t("outsideCollection")})
+                </span>
+              )}
               {editing && material && selected && mode === "assemble" && (
                 <button type="button" style={buttonStyle} onClick={() => place(material)}>
                   {t("placeImage")}
                 </button>
+              )}
+              {editing && material && selected && (
+                <CollectionMembership
+                  key={`${material.kind}:${material.id}`}
+                  collections={document.collections}
+                  choices={choices}
+                  selected={collection}
+                  member={material}
+                  name={selected.name}
+                  active={active}
+                  apply={editing.apply}
+                  button={buttonStyle}
+                  t={t}
+                />
               )}
               {noSpace && mode === "assemble" && <p role="status">{t("noSpace")}</p>}
             </section>
@@ -785,30 +814,28 @@ export function Workspace({ document, language, theme, library, editing, active 
           style={{ ...panelStyle, borderInlineStart: line }}
         >
           <h2 style={titleStyle}>{t("inspector")}</h2>
+          {editing && (
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 4, marginTop: 16 }}>
+              <button
+                type="button"
+                style={buttonStyle}
+                disabled={!editing.canUndo && !crop}
+                onClick={() => history("undo")}
+              >
+                {t(mode === "slice" ? "undoProject" : "undo")}
+              </button>
+              <button
+                type="button"
+                style={buttonStyle}
+                disabled={!editing.canRedo || !!crop}
+                onClick={() => history("redo")}
+              >
+                {t(mode === "slice" ? "redoProject" : "redo")}
+              </button>
+            </div>
+          )}
           {editing && mode === "assemble" && (
             <div style={{ display: "grid", gap: 8, marginTop: 16 }}>
-              {(sheet || editing.canRedo) && (
-                <div style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>
-                  <button
-                    type="button"
-                    style={buttonStyle}
-                    disabled={!editing.canUndo && !crop}
-                    onClick={() => {
-                      history("undo");
-                    }}
-                  >
-                    {t("undo")}
-                  </button>
-                  <button
-                    type="button"
-                    style={buttonStyle}
-                    disabled={!editing.canRedo || !!crop}
-                    onClick={() => history("redo")}
-                  >
-                    {t("redo")}
-                  </button>
-                </div>
-              )}
               <TemplateControls
                 active={active}
                 sheet={sheet}
