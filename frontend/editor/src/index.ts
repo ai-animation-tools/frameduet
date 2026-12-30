@@ -1,2 +1,34 @@
 export { Editor, type EditorProps } from "./Editor.js";
-export type { Layout, Rect, Size } from "./geometry.js";
+export {
+  canvasToOriginal,
+  canvasToScreen,
+  originalToCanvas,
+  resolveFrameGeometry,
+  roundPixelBounds,
+  screenToCanvas,
+  type Fit,
+  type FrameGeometry,
+  type Layout,
+  type Point,
+  type Rect,
+  type Size,
+  type Viewport,
+} from "./geometry.js";
+export {
+  decodeDocument,
+  DocumentError,
+  documentFormatVersion,
+  encodeDocument,
+  type Collection,
+  type Composition,
+  type DocumentErrorCode,
+  type Fragment,
+  type Frame,
+  type FrameContent,
+  type MemberKind,
+  type Original,
+  type ProjectDocument,
+  type Reference,
+  type SourceKind,
+} from "./document.js";
+export { DocumentEditor, type DocumentChange, type FrameSelection } from "./history.js";

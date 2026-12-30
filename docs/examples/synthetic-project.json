@@ -1,0 +1,105 @@
+{
+  "formatVersion": 1,
+  "originals": [
+    {
+      "id": "original-1",
+      "name": "Color study.png",
+      "path": "originals/source-1.png",
+      "width": 300,
+      "height": 200
+    }
+  ],
+  "fragments": [
+    {
+      "id": "fragment-1",
+      "name": "Upper middle",
+      "originalId": "original-1",
+      "rect": { "x": 100, "y": 0, "width": 100, "height": 100 }
+    },
+    {
+      "id": "fragment-2",
+      "name": "Lower band",
+      "originalId": "original-1",
+      "rect": { "x": 0, "y": 100, "width": 150, "height": 100 }
+    }
+  ],
+  "compositions": [
+    {
+      "id": "sheet-1",
+      "name": "Detail sheet",
+      "canvas": { "width": 300, "height": 200, "background": null },
+      "frames": [
+        {
+          "id": "frame-1",
+          "rect": { "x": 0, "y": 0, "width": 120, "height": 120 },
+          "content": {
+            "source": { "kind": "fragment", "id": "fragment-1" },
+            "fit": "cover",
+            "crop": { "x": 110, "y": 20, "width": 80, "height": 60 }
+          }
+        },
+        {
+          "id": "frame-2",
+          "rect": { "x": 100, "y": 60, "width": 120, "height": 120 },
+          "content": {
+            "source": { "kind": "fragment", "id": "fragment-2" },
+            "fit": "contain",
+            "crop": null
+          }
+        },
+        {
+          "id": "frame-3",
+          "rect": { "x": 220, "y": 0, "width": 80, "height": 80 },
+          "content": null
+        }
+      ]
+    },
+    {
+      "id": "sheet-2",
+      "name": "Comparison sheet",
+      "canvas": { "width": 240, "height": 100, "background": "#F3EDE2" },
+      "frames": [
+        {
+          "id": "frame-1",
+          "rect": { "x": 0, "y": 0, "width": 120, "height": 100 },
+          "content": {
+            "source": { "kind": "original", "id": "original-1" },
+            "fit": "contain",
+            "crop": null
+          }
+        },
+        {
+          "id": "frame-2",
+          "rect": { "x": 120, "y": 0, "width": 120, "height": 100 },
+          "content": {
+            "source": { "kind": "fragment", "id": "fragment-1" },
+            "fit": "contain",
+            "crop": null
+          }
+        }
+      ]
+    }
+  ],
+  "collections": [
+    {
+      "id": "collection-1",
+      "name": "Color studies",
+      "parentId": null,
+      "members": [
+        { "kind": "original", "id": "original-1" },
+        { "kind": "fragment", "id": "fragment-1" },
+        { "kind": "composition", "id": "sheet-1" }
+      ]
+    },
+    {
+      "id": "collection-2",
+      "name": "Comparisons",
+      "parentId": "collection-1",
+      "members": [
+        { "kind": "fragment", "id": "fragment-1" },
+        { "kind": "fragment", "id": "fragment-2" },
+        { "kind": "composition", "id": "sheet-2" }
+      ]
+    }
+  ]
+}

@@ -62,13 +62,13 @@
 
 Ещё: [`frontend/e2e/workspace.spec.ts`](../frontend/e2e/workspace.spec.ts).
 
-## Редактор и оригиналы для внешних оболочек
+## Документ и редактор для внешних оболочек
 
-Документы: [docs/development.md#подключение-редактора](development.md#подключение-редактора).
+Документы: [docs/document.md](document.md), [docs/development.md#подключение-редактора](development.md#подключение-редактора).
 
 | Пакет | Назначение |
 | --- | --- |
-| [`project`](../project) | Читает оригиналы для композиций без участия оконной оболочки. |
+| [`project`](../project) | Читает переносимые проекты и оригиналы без участия оконной оболочки. |
 
 Ещё: [`frontend/editor`](../frontend/editor).
 

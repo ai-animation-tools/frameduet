@@ -51,8 +51,8 @@ var Areas = []kitdocs.Area{
 		Paths: []string{"frontend/e2e/workspace.spec.ts"},
 	},
 	{
-		Title:    "Редактор и оригиналы для внешних оболочек",
-		Docs:     []string{"docs/development.md#подключение-редактора"},
+		Title:    "Документ и редактор для внешних оболочек",
+		Docs:     []string{"docs/document.md", "docs/development.md#подключение-редактора"},
 		Packages: []string{"project"},
 		Paths:    []string{"frontend/editor"},
 	},
