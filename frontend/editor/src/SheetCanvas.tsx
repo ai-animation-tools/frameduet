@@ -7,6 +7,7 @@ import {
   useState,
   type CSSProperties,
   type Ref,
+  type RefObject,
   type PointerEvent,
 } from "react";
 import { changeCrop, cropZoom } from "./crop.js";
@@ -30,7 +31,7 @@ import {
   type Size,
   type Viewport,
 } from "./geometry.js";
-import { drawSheet, fitViewport, zoomViewport, type sheetLayers } from "./raster.js";
+import { drawSheet, fitViewport, zoomViewport } from "./raster.js";
 import { hitFrame, newId, updateFrame } from "./sheet.js";
 
 export interface SheetPalette {
@@ -75,12 +76,14 @@ interface Tools {
 interface SheetCanvasProps {
   active?: boolean;
   sheet: Composition;
-  layers: ReturnType<typeof sheetLayers>;
+  layers: Parameters<typeof drawSheet>[2];
   images: ReadonlyMap<string, CanvasImageSource>;
   palette: SheetPalette;
   label: string;
   instructions?: string;
   tools?: Tools;
+  highlight?: Readonly<Rect>;
+  elementRef?: RefObject<HTMLDivElement | null>;
 }
 
 type Drag = {
@@ -256,8 +259,11 @@ export function SheetCanvas({
   label,
   instructions,
   tools,
+  highlight,
+  elementRef,
 }: SheetCanvasProps) {
-  const element = useRef<HTMLDivElement>(null);
+  const defaultElement = useRef<HTMLDivElement>(null);
+  const element = elementRef ?? defaultElement;
   const art = useRef<HTMLCanvasElement>(null);
   const overlay = useRef<HTMLCanvasElement>(null);
   const [area, setArea] = useState({ width: 0, height: 0 });
@@ -287,7 +293,7 @@ export function SheetCanvas({
     });
     observer.observe(element.current);
     return () => observer.disconnect();
-  }, []);
+  }, [element]);
 
   useEffect(() => {
     function refresh() {
@@ -314,12 +320,30 @@ export function SheetCanvas({
 
   useLayoutEffect(() => {
     const context = overlay.current?.getContext("2d");
-    if (!tools || !context || backing.width === 0 || backing.height === 0) return;
+    if (!context || backing.width === 0 || backing.height === 0) return;
     context.setTransform(1, 0, 0, 1, 0, 0);
     context.clearRect(0, 0, backing.width, backing.height);
     context.setTransform(density, 0, 0, density, 0, 0);
-    drawTools(context, sheet, view, tools, palette, guides, dropId, divider);
-  }, [backing.height, backing.width, density, divider, dropId, guides, palette, sheet, tools, view]);
+    if (tools) drawTools(context, sheet, view, tools, palette, guides, dropId, divider);
+    if (highlight) {
+      const { x, y } = canvasToScreen(highlight, view);
+      context.strokeStyle = palette.primary;
+      context.lineWidth = 3;
+      context.strokeRect(x, y, highlight.width * view.scale, highlight.height * view.scale);
+    }
+  }, [
+    backing.height,
+    backing.width,
+    density,
+    divider,
+    dropId,
+    guides,
+    highlight,
+    palette,
+    sheet,
+    tools,
+    view,
+  ]);
 
   const interactive = active && tools !== undefined;
   const crop = editing?.crop;
@@ -357,7 +381,7 @@ export function SheetCanvas({
     }
     target.addEventListener("wheel", wheel, { passive: false });
     return () => target.removeEventListener("wheel", wheel);
-  }, [area.height, crop, editing, fit, fitRequest, interactive, view]);
+  }, [area.height, crop, editing, element, fit, fitRequest, interactive, view]);
 
   function stopPointer(complete = false) {
     const start = drag.current;
@@ -626,7 +650,7 @@ export function SheetCanvas({
         }}
       />
       <canvas ref={art} aria-hidden="true" {...backing} style={canvasStyle} />
-      {tools && <canvas ref={overlay} aria-hidden="true" {...backing} style={canvasStyle} />}
+      {(tools || highlight) && <canvas ref={overlay} aria-hidden="true" {...backing} style={canvasStyle} />}
     </div>
   );
 }

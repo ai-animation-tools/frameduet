@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"reflect"
+	"strings"
 )
 
 // DocumentFormatVersion — версия схемы проекта, независимая от версии приложения.
@@ -67,10 +68,11 @@ type Canvas struct {
 
 // Composition описывает один лист. В Frames первым идёт нижний слой.
 type Composition struct {
-	ID     string  `json:"id"`
-	Name   string  `json:"name"`
-	Canvas Canvas  `json:"canvas"`
-	Frames []Frame `json:"frames"`
+	ID              string   `json:"id"`
+	Name            string   `json:"name"`
+	Canvas          Canvas   `json:"canvas"`
+	Frames          []Frame  `json:"frames"`
+	AcceptedRepeats []string `json:"acceptedRepeats,omitempty"`
 }
 
 // Frame задаёт место на полотне. Рамка без содержимого сохраняет геометрию.
@@ -163,18 +165,26 @@ func decodeJSONValue(value any, target reflect.Value, field string) error {
 		return decodeJSONValue(value, target.Elem(), field)
 	case reflect.Struct:
 		fields, ok := value.(map[string]any)
-		if !ok || len(fields) != target.NumField() {
+		if !ok {
 			return invalid(field)
 		}
+		read := 0
 		for i := range target.NumField() {
-			name := target.Type().Field(i).Tag.Get("json")
+			name, options, _ := strings.Cut(target.Type().Field(i).Tag.Get("json"), ",")
 			item, present := fields[name]
 			if !present {
+				if options == "omitempty" {
+					continue
+				}
 				return invalid(field + "." + name)
 			}
 			if err := decodeJSONValue(item, target.Field(i), field+"."+name); err != nil {
 				return err
 			}
+			read++
+		}
+		if read != len(fields) {
+			return invalid(field)
 		}
 		return nil
 	case reflect.Slice:

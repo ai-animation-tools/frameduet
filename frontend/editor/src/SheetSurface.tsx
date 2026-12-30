@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { changeCrop, cropZoom, maxCropZoom } from "./crop.js";
 import type { Composition, Frame, ProjectDocument } from "./document.js";
+import { findRepeats } from "./duplicates.js";
 import { encodeSheet, sheetLayers } from "./raster.js";
+import { RepeatControls } from "./RepeatControls.js";
 import { SheetCanvas, type CanvasEditing, type SheetPalette } from "./SheetCanvas.js";
 import type { Translate } from "./SheetControls.js";
 import { useSheetImages, type WorkspaceImage } from "./sheetImages.js";
@@ -19,10 +21,12 @@ interface SheetSurfaceProps {
   palette: SheetPalette;
   button: CSSProperties;
   t: Translate;
+  language: string;
   imageSource?: (id: string) => WorkspaceImage | undefined;
   output?: SheetOutput;
   selectedId?: string;
   select: (frame: Frame | undefined) => void;
+  applyRepeat?: (next: Composition, frame?: Frame) => void;
   toggleFull: () => void;
   full: boolean;
   addFrame?: () => void;
@@ -38,10 +42,12 @@ export function SheetSurface({
   palette,
   button,
   t,
+  language,
   imageSource,
   output,
   selectedId,
   select,
+  applyRepeat,
   toggleFull,
   full,
   addFrame,
@@ -55,6 +61,7 @@ export function SheetSurface({
   const [problem, setProblem] = useState<"encodeFailed" | "saveFailed">();
   const dialog = useRef<HTMLDialogElement>(null);
   const help = useRef<HTMLDialogElement>(null);
+  const canvas = useRef<HTMLDivElement>(null);
   const [previewOpen, setPreviewOpen] = useState(false);
   const layers = useMemo(() => sheetLayers(document, sheet), [document, sheet]);
   const shownLayers = useMemo(
@@ -73,6 +80,23 @@ export function SheetSurface({
     });
   }, [document.originals, imageSource, layers]);
   const { images, failures, loading } = useSheetImages(requests);
+  const repeats = useMemo(() => {
+    const identity = new Map<string, string>();
+    for (const { original, source } of requests) {
+      if (source.fingerprint) {
+        identity.set(
+          original.id,
+          JSON.stringify([
+            source.fingerprint,
+            source.orientation ?? "from-image",
+            original.width,
+            original.height,
+          ]),
+        );
+      }
+    }
+    return findRepeats(sheet, layers, identity);
+  }, [requests, sheet, layers]);
   const unavailable = layers.some(({ id }) => !images.has(id));
   const size = `${sheet.canvas.width} × ${sheet.canvas.height}`;
 
@@ -153,6 +177,31 @@ export function SheetSurface({
             {t("preview")}
           </button>
           {output && exportButton}
+          <RepeatControls
+            active={active}
+            disabled={pendingEdit}
+            document={document}
+            sheet={sheet}
+            matches={repeats}
+            images={images}
+            previewWarning={warning}
+            palette={palette}
+            button={button}
+            language={language}
+            t={t}
+            apply={
+              applyRepeat &&
+              ((next, frame) => {
+                applyRepeat(next, frame);
+                if (frame) canvas.current?.focus();
+              })
+            }
+            locate={(frame) => {
+              select(frame);
+              setFitRequest((current) => current + 1);
+              canvas.current?.focus();
+            }}
+          />
           <button type="button" style={button} onClick={() => help.current?.showModal()}>
             {t("help")}
           </button>
@@ -201,6 +250,7 @@ export function SheetSurface({
       </div>
       <SheetCanvas
         active={active}
+        elementRef={canvas}
         sheet={shownSheet}
         layers={shownLayers}
         images={images}

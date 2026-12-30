@@ -4,6 +4,8 @@ import type { Original } from "./document.js";
 export interface WorkspaceImage {
   url: string;
   orientation?: "from-image" | "none";
+  /** Одинаковое непустое значение означает одинаковые байты оригинала. */
+  fingerprint?: string;
 }
 
 export interface ImageRequest {

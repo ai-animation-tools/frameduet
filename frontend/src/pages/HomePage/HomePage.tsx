@@ -43,6 +43,7 @@ export function HomePage() {
       return (
         item && {
           url: item.url,
+          fingerprint: item.fingerprint,
           orientation: item.mediaType === "image/jpeg" ? ("from-image" as const) : ("none" as const),
         }
       );

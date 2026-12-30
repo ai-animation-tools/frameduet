@@ -16,6 +16,10 @@ interface Layer {
   fragment?: Readonly<Rect>;
 }
 
+export interface FrameLayer extends Layer {
+  frameIndex: number;
+}
+
 /** Показывает ориентированный оригинал единым слоем в его исходных координатах. */
 export function wholeImageLayers(original: Original): Layer[] {
   const rect = { x: 0, y: 0, width: original.width, height: original.height };
@@ -23,9 +27,9 @@ export function wholeImageLayers(original: Original): Layer[] {
 }
 
 /** Раскладка слоёв в координатах полотна, общая для экрана и PNG. */
-export function sheetLayers(document: ProjectDocument, sheet: Composition): Layer[] {
-  const layers: Layer[] = [];
-  for (const { rect, content } of sheet.frames) {
+export function sheetLayers(document: ProjectDocument, sheet: Composition): FrameLayer[] {
+  const layers: FrameLayer[] = [];
+  for (const [frameIndex, { rect, content }] of sheet.frames.entries()) {
     if (!content) continue;
     const { source, crop, fit } = content;
     const area = sourceArea(document, source);
@@ -36,10 +40,35 @@ export function sheetLayers(document: ProjectDocument, sheet: Composition): Laye
       source: geometry.original,
       destination: geometry.canvas,
       frame: rect,
+      frameIndex,
       fragment: area.fragment?.rect,
     });
   }
   return layers;
+}
+
+function intersection(rect: Readonly<Rect>, bounds: Readonly<Rect>): Rect | undefined {
+  const x = Math.max(rect.x, bounds.x);
+  const y = Math.max(rect.y, bounds.y);
+  const right = Math.min(rect.x + rect.width, bounds.x + bounds.width);
+  const bottom = Math.min(rect.y + rect.height, bounds.y + bounds.height);
+  if (right > x && bottom > y) return { x, y, width: right - x, height: bottom - y };
+}
+
+/** Видимый участок в координатах оригинала до перекрытия другими слоями. */
+export function visibleLayerSource({ source, destination, frame, fragment }: Layer, canvas: Size) {
+  const onCanvas = intersection(frame, { x: 0, y: 0, ...canvas });
+  const visible = onCanvas && intersection(destination, onCanvas);
+  if (!visible) return;
+  const scaleX = source.width / destination.width;
+  const scaleY = source.height / destination.height;
+  const original = {
+    x: source.x + (visible.x - destination.x) * scaleX,
+    y: source.y + (visible.y - destination.y) * scaleY,
+    width: visible.width * scaleX,
+    height: visible.height * scaleY,
+  };
+  return fragment ? intersection(original, roundPixelBounds(fragment)) : original;
 }
 
 const isolated = new WeakMap<Readonly<Rect>, { image: CanvasImageSource; canvas: HTMLCanvasElement }>();

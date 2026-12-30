@@ -96,6 +96,11 @@ func validateComposition(composition Composition, originals map[string]Original,
 	if _, err := indexByID(composition.Frames, "рамки листа "+composition.ID, func(item Frame) string { return item.ID }); err != nil {
 		return err
 	}
+	if len(composition.AcceptedRepeats) > 0 {
+		if _, err := indexByID(composition.AcceptedRepeats, "повторы листа "+composition.ID, func(item string) string { return item }); err != nil {
+			return err
+		}
+	}
 	for _, frame := range composition.Frames {
 		owner := fmt.Sprintf("рамка %s листа %s", frame.ID, composition.ID)
 		if !frame.Rect.valid() {

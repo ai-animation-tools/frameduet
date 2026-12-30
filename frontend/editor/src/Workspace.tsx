@@ -732,10 +732,25 @@ export function Workspace({ document, language, theme, library, editing, active 
                 palette={theme}
                 button={buttonStyle}
                 t={t}
+                language={language}
                 imageSource={library?.imageSource}
                 output={editing?.output}
                 selectedId={selectedFrame?.id}
                 select={chooseFrame}
+                applyRepeat={
+                  editing &&
+                  ((next, frame) => {
+                    let applied = false;
+                    editing.apply(
+                      changeSheet(sheet.id, (current) => {
+                        if (current !== sheet) return current;
+                        applied = true;
+                        return next;
+                      }),
+                    );
+                    if (applied && frame) chooseFrame(frame);
+                  })
+                }
                 addFrame={editing && addBlankFrame}
                 toggleSnap={() => setSnap((value) => !value)}
                 canvasEditing={

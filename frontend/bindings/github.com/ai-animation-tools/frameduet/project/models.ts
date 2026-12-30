@@ -28,6 +28,7 @@ export interface Composition {
     "name": string;
     "canvas": Canvas;
     "frames": Frame[] | null;
+    "acceptedRepeats"?: string[] | null;
 }
 
 /**

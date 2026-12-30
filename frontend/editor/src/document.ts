@@ -57,6 +57,7 @@ export interface Composition {
     readonly background: string | null;
   };
   readonly frames: readonly Frame[];
+  readonly acceptedRepeats?: readonly string[];
 }
 
 export interface Collection {
@@ -160,18 +161,23 @@ function parseFragment(value: unknown, path: string): Fragment {
 }
 
 function parseComposition(value: unknown, path: string): Composition {
-  const item = object(value, path, ["id", "name", "canvas", "frames"]);
+  const item = object(value, path, ["id", "name", "canvas", "frames"], ["acceptedRepeats"]);
   const canvas = object(item.canvas, `${path}.canvas`, ["width", "height", "background"]);
   const background =
     canvas.background === null ? null : asString(canvas.background, `${path}.canvas.background`);
   if (background !== null && (background.length !== 7 || !/^#[0-9a-f]{6}$/i.test(background))) {
     invalid(`${path}.canvas.background`);
   }
+  const acceptedRepeats = Object.hasOwn(item, "acceptedRepeats")
+    ? array(item.acceptedRepeats, `${path}.acceptedRepeats`, asId)
+    : [];
+  if (new Set(acceptedRepeats).size !== acceptedRepeats.length) invalid(`${path}.acceptedRepeats`);
   return {
     id: asId(item.id, `${path}.id`),
     name: asString(item.name, `${path}.name`),
     canvas: { ...parseSize(canvas, `${path}.canvas`), background },
     frames: array(item.frames, `${path}.frames`, parseFrame),
+    ...(acceptedRepeats.length > 0 && { acceptedRepeats }),
   };
 }
 
@@ -235,9 +241,12 @@ function asObject(value: unknown, path: string): Record<string, unknown> {
   return value as Record<string, unknown>;
 }
 
-function object(value: unknown, path: string, fields: readonly string[]) {
+function object(value: unknown, path: string, fields: readonly string[], optional: readonly string[] = []) {
   const item = asObject(value, path);
-  if (Object.keys(item).length !== fields.length || fields.some((field) => !Object.hasOwn(item, field))) {
+  if (
+    fields.some((field) => !Object.hasOwn(item, field)) ||
+    Object.keys(item).some((field) => !fields.includes(field) && !optional.includes(field))
+  ) {
     invalid(path);
   }
   return item;

@@ -56,6 +56,36 @@ func TestDocumentKeepsFractionalCoordinates(t *testing.T) {
 	assertSameJSON(t, fixture, output)
 }
 
+func TestDocumentKeepsOptionalRepeatChoices(t *testing.T) {
+	fixture := documentFixture(t)
+	doc, err := project.DecodeDocument(fixture)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sheet := &doc.Compositions[0]
+	sheet.AcceptedRepeats = []string{"test-group"}
+	data, err := project.EncodeDocument(*doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	loaded, err := project.DecodeDocument(data)
+	if err != nil || !reflect.DeepEqual(doc, loaded) {
+		t.Fatalf("отметка повтора не восстановилась: %v", err)
+	}
+	for _, replacement := range []string{`"acceptedRepeats":null`, `"acceptedRepeats":[""]`, `"acceptedRepeats":["test-group","test-group"]`, `"unknown":["test-group"]`} {
+		invalid := bytes.Replace(data, []byte(`"acceptedRepeats":["test-group"]`), []byte(replacement), 1)
+		if _, err := project.DecodeDocument(invalid); !errors.Is(err, project.ErrInvalidDocument) {
+			t.Errorf("поле %s принято, ошибка %v", replacement, err)
+		}
+	}
+	sheet.AcceptedRepeats = nil
+	data, err = project.EncodeDocument(*doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertSameJSON(t, fixture, data)
+}
+
 func TestDocumentFractionalCropAtEdge(t *testing.T) {
 	doc, err := project.DecodeDocument(documentFixture(t))
 	if err != nil {
