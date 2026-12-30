@@ -334,6 +334,15 @@ function originalBounds({ width, height }: Original): Rect {
   return { x: 0, y: 0, width, height };
 }
 
+/** Возвращает ориентированный оригинал и область, доступную рамке. */
+export function sourceArea(document: ProjectDocument, source: Reference<SourceKind>) {
+  const fragment =
+    source.kind === "fragment" ? document.fragments.find(({ id }) => id === source.id) : undefined;
+  if (source.kind === "fragment" && !fragment) return;
+  const original = document.originals.find(({ id }) => id === (fragment?.originalId ?? source.id));
+  if (original) return { original, fragment, rect: fragment?.rect ?? originalBounds(original) };
+}
+
 function inside(rect: Readonly<Rect>, bounds: Readonly<Rect>): boolean {
   // Вычитание размеров теряет точность у самого края, например 100 − 99,9 < 0,1.
   return (

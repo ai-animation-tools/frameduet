@@ -1,4 +1,11 @@
-import type { Composition, Frame, Original, ProjectDocument } from "./document.js";
+import {
+  sourceArea,
+  type Composition,
+  type Frame,
+  type ProjectDocument,
+  type Reference,
+  type SourceKind,
+} from "./document.js";
 import { resolveFrameGeometry, type Point, type Rect, type Size } from "./geometry.js";
 import type { DocumentChange } from "./history.js";
 
@@ -26,6 +33,32 @@ function newId(): string {
 }
 
 const bounds = (size: Size): Rect => ({ x: 0, y: 0, width: size.width, height: size.height });
+
+export function newSheet(name: string): Composition {
+  return { id: newId(), name, canvas: defaultCanvas, frames: [] };
+}
+
+export function newFrame(sheet: Composition): Frame {
+  const { width, height } = sheet.canvas;
+  return {
+    id: newId(),
+    rect: { x: width / 4, y: height / 4, width: width / 2, height: height / 2 },
+    content: null,
+  };
+}
+
+export function copyFrame(sheet: Composition, frame: Frame): Frame {
+  const { rect } = frame;
+  return {
+    ...frame,
+    id: newId(),
+    rect: {
+      ...rect,
+      x: Math.max(0, Math.min(sheet.canvas.width - rect.width, rect.x + sheet.canvas.width * 0.05)),
+      y: Math.max(0, Math.min(sheet.canvas.height - rect.height, rect.y + sheet.canvas.height * 0.05)),
+    },
+  };
+}
 
 export function resizeSheet(sheet: Composition, size: Size): Composition {
   if (
@@ -62,6 +95,23 @@ export function changeSheet(id: string, change: (sheet: Composition) => Composit
   };
 }
 
+export function updateFrame(sheet: Composition, frame: Frame, updated: Frame | null): Composition {
+  if (frame === updated || !sheet.frames.includes(frame)) return sheet;
+  return {
+    ...sheet,
+    frames: updated
+      ? sheet.frames.map((item) => (item === frame ? updated : item))
+      : sheet.frames.filter((item) => item !== frame),
+  };
+}
+
+export function orderFrame(sheet: Composition, frame: Frame, position: "front" | "back"): Composition {
+  const index = sheet.frames.indexOf(frame);
+  if (index < 0 || index === (position === "front" ? sheet.frames.length - 1 : 0)) return sheet;
+  const rest = sheet.frames.filter((item) => item !== frame);
+  return { ...sheet, frames: position === "front" ? [...rest, frame] : [frame, ...rest] };
+}
+
 export function hitFrame(sheet: Composition, { x, y }: Point): Frame | undefined {
   if (x < 0 || y < 0 || x >= sheet.canvas.width || y >= sheet.canvas.height) return;
   for (let index = sheet.frames.length - 1; index >= 0; index -= 1) {
@@ -90,53 +140,74 @@ function subtract(rect: Rect, occupied: Readonly<Rect>): Rect[] {
   ].filter(({ width, height }) => width > 0 && height > 0);
 }
 
-/** Заполняет выбранную или первую пустую рамку, иначе ищет свободное место. */
-export function placeOriginal(
+interface Placement {
+  selectedId?: string;
+  drop?: { point: Point; forceNew: boolean };
+}
+
+/** Кнопка ищет свободное место, сброс материала указывает место или рамку явно. */
+export function placeMaterial(
   document: ProjectDocument,
-  original: Original,
-  sheetName: string,
-  selectedId?: string,
+  source: Reference<SourceKind>,
+  sheet: Composition,
+  { selectedId, drop }: Placement = {},
 ): { document: ProjectDocument; frameId?: string } {
-  const sheet = document.compositions[0] ?? {
-    id: newId(),
-    name: sheetName,
-    canvas: defaultCanvas,
-    frames: [],
-  };
-  const blank =
-    sheet.frames.find((frame) => frame.id === selectedId && frame.content === null) ??
-    sheet.frames.find((frame) => frame.content === null);
-  const content = { source: { kind: "original", id: original.id }, fit: "contain", crop: null } as const;
+  const area = sourceArea(document, source)?.rect;
+  if (!area) return { document };
+  const target = drop
+    ? drop.forceNew
+      ? undefined
+      : hitFrame(sheet, drop.point)
+    : (sheet.frames.find((frame) => frame.id === selectedId && frame.content === null) ??
+      sheet.frames.find((frame) => frame.content === null));
+  const content = { source, fit: "contain", crop: null } as const;
 
   let frame: Frame;
-  let frames: readonly Frame[];
-  if (blank) {
-    frame = { ...blank, content };
-    frames = sheet.frames.map((item) => (item === blank ? frame : item));
+  let updated: Composition;
+  if (target) {
+    frame = { ...target, content };
+    updated = updateFrame(sheet, target, frame);
   } else {
-    let spaces = [bounds(sheet.canvas)];
-    for (const { rect } of sheet.frames) spaces = spaces.flatMap((space) => subtract(space, rect));
     const { width, height } = sheet.canvas;
     const maxWidth = width * 0.46;
     const maxHeight = height * 0.68;
     let best: Rect | undefined;
-    for (const space of spaces) {
-      const area = {
-        x: space.x + Math.max(0, space.width - maxWidth) / 2,
-        y: space.y + Math.max(0, space.height - maxHeight) / 2,
-        width: Math.min(space.width, maxWidth),
-        height: Math.min(space.height, maxHeight),
+    if (drop) {
+      if (drop.point.x < 0 || drop.point.x >= width || drop.point.y < 0 || drop.point.y >= height)
+        return { document };
+      const { canvas } = resolveFrameGeometry(
+        bounds({ width: maxWidth, height: maxHeight }),
+        area,
+        "contain",
+      );
+      best = {
+        ...canvas,
+        x: Math.max(0, Math.min(width - canvas.width, drop.point.x - canvas.width / 2)),
+        y: Math.max(0, Math.min(height - canvas.height, drop.point.y - canvas.height / 2)),
       };
-      const { canvas } = resolveFrameGeometry(area, bounds(original), "contain");
-      if (!best || canvas.width * canvas.height > best.width * best.height) best = canvas;
+    } else {
+      let spaces = [bounds(sheet.canvas)];
+      for (const { rect } of sheet.frames) spaces = spaces.flatMap((space) => subtract(space, rect));
+      for (const space of spaces) {
+        const areaLimit = {
+          x: space.x + Math.max(0, space.width - maxWidth) / 2,
+          y: space.y + Math.max(0, space.height - maxHeight) / 2,
+          width: Math.min(space.width, maxWidth),
+          height: Math.min(space.height, maxHeight),
+        };
+        const { canvas } = resolveFrameGeometry(areaLimit, area, "contain");
+        if (!best || canvas.width * canvas.height > best.width * best.height) best = canvas;
+      }
     }
     if (!best) return { document };
     frame = { id: newId(), rect: best, content };
-    frames = [...sheet.frames, frame];
+    updated = { ...sheet, frames: [...sheet.frames, frame] };
   }
 
   return {
-    document: { ...document, compositions: [{ ...sheet, frames }, ...document.compositions.slice(1)] },
+    document: document.compositions.includes(sheet)
+      ? changeSheet(sheet.id, () => updated)(document)
+      : { ...document, compositions: [...document.compositions, updated] },
     frameId: frame.id,
   };
 }

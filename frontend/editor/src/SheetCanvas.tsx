@@ -1,14 +1,25 @@
 import {
   useEffect,
   useLayoutEffect,
+  useImperativeHandle,
   useMemo,
   useRef,
   useState,
   type CSSProperties,
+  type Ref,
   type PointerEvent,
 } from "react";
-import type { Composition, Frame } from "./document.js";
-import { canvasToScreen, screenToCanvas, type Point, type Size, type Viewport } from "./geometry.js";
+import { changeCrop, cropZoom } from "./crop.js";
+import type { Composition, Frame, FrameContent } from "./document.js";
+import { gridLines, gripPoints, hitGrip, moveFrame, type Grip, type Guides } from "./frameMotion.js";
+import {
+  canvasToScreen,
+  screenToCanvas,
+  type Point,
+  type Rect,
+  type Size,
+  type Viewport,
+} from "./geometry.js";
 import { drawSheet, fitViewport, zoomViewport, type sheetLayers } from "./raster.js";
 import { hitFrame } from "./sheet.js";
 
@@ -19,15 +30,32 @@ export interface SheetPalette {
   primary: string;
 }
 
+/** Переводит положение карточки на экране в координаты видимой части листа. */
+export type MaterialTarget = (event?: PointerEvent<HTMLButtonElement>) => Point | undefined;
+
+export interface CanvasEditing {
+  snap: boolean;
+  crop?: { frame: Frame; source: Readonly<Rect> };
+  previewRect: (frame: Frame, rect: Readonly<Rect>) => void;
+  finishRect: (frame: Frame, rect: Readonly<Rect>) => void;
+  cancelRect: () => void;
+  beginCrop: (frame: Frame) => void;
+  previewCrop: (content: FrameContent) => void;
+  endCrop: (accept: boolean) => void;
+  materialTarget: Ref<MaterialTarget>;
+}
+
 interface Tools {
   grid: boolean;
   toggleGrid: () => void;
   fitRequest: number;
   selectedId?: string;
   select: (frame: Frame | undefined) => void;
+  editing?: CanvasEditing;
 }
 
 interface SheetCanvasProps {
+  active?: boolean;
   sheet: Composition;
   layers: ReturnType<typeof sheetLayers>;
   images: ReadonlyMap<string, CanvasImageSource>;
@@ -36,6 +64,16 @@ interface SheetCanvasProps {
   instructions?: string;
   tools?: Tools;
 }
+
+type Drag = {
+  id: number;
+  point: Point;
+  view: Viewport;
+} & (
+  | { kind: "pan"; panning: boolean }
+  | { kind: "frame"; sheet: Composition; frame: Frame; grip?: Grip; rect?: Readonly<Rect> }
+  | { kind: "crop"; frame: Frame; content: FrameContent }
+);
 
 const canvasStyle: CSSProperties = {
   position: "absolute",
@@ -60,6 +98,8 @@ function drawTools(
   view: Viewport,
   tools: Tools,
   palette: SheetPalette,
+  guides: Guides,
+  dropId?: string,
 ) {
   const { x, y } = view.origin;
   const width = sheet.canvas.width * view.scale;
@@ -70,13 +110,13 @@ function drawTools(
   context.clip();
   if (tools.grid) {
     context.beginPath();
-    for (let column = 1; column < 16; column++) {
-      const left = x + (width * column) / 16;
+    for (const column of gridLines(sheet.canvas.width, "x")) {
+      const left = x + column * view.scale;
       context.moveTo(left, y);
       context.lineTo(left, y + height);
     }
-    for (let row = 1; row < 9; row++) {
-      const top = y + (height * row) / 9;
+    for (const row of gridLines(sheet.canvas.height, "y")) {
+      const top = y + row * view.scale;
       context.moveTo(x, top);
       context.lineTo(x + width, top);
     }
@@ -108,11 +148,59 @@ function drawTools(
     context.setLineDash(content === null ? [5, 4] : []);
     context.strokeRect(left.x, left.y, w, h);
   }
+  const selected = sheet.frames.find(({ id }) => id === tools.selectedId);
+  context.setLineDash([]);
+  if (selected && tools.editing && !tools.editing.crop) {
+    context.fillStyle = palette.primary;
+    for (const { point } of gripPoints(selected.rect, view)) {
+      context.fillRect(point.x - 4, point.y - 4, 8, 8);
+    }
+  }
+  if (tools.editing?.crop && selected) {
+    const { x, y } = canvasToScreen(selected.rect, view);
+    const w = selected.rect.width * view.scale;
+    const h = selected.rect.height * view.scale;
+    context.strokeStyle = palette.primary;
+    context.lineWidth = 1;
+    context.setLineDash([3, 3]);
+    context.beginPath();
+    for (const part of [1 / 3, 2 / 3]) {
+      context.moveTo(x + part * w, y);
+      context.lineTo(x + part * w, y + h);
+      context.moveTo(x, y + part * h);
+      context.lineTo(x + w, y + part * h);
+    }
+    context.stroke();
+  }
+  const dropFrame = sheet.frames.find(({ id }) => id === dropId);
+  if (dropFrame) {
+    const { x, y } = canvasToScreen(dropFrame.rect, view);
+    context.strokeStyle = palette.primary;
+    context.lineWidth = 3;
+    context.setLineDash([]);
+    context.strokeRect(x, y, dropFrame.rect.width * view.scale, dropFrame.rect.height * view.scale);
+  }
+  context.strokeStyle = palette.primary;
+  context.lineWidth = 1;
+  context.setLineDash([4, 3]);
+  context.beginPath();
+  if (guides.x !== undefined) {
+    const left = x + guides.x * view.scale;
+    context.moveTo(left, y);
+    context.lineTo(left, y + height);
+  }
+  if (guides.y !== undefined) {
+    const top = y + guides.y * view.scale;
+    context.moveTo(x, top);
+    context.lineTo(x + width, top);
+  }
+  context.stroke();
   context.restore();
 }
 
 /** Рисует экранную проекцию и применяет навигацию в CSS-пикселях. */
 export function SheetCanvas({
+  active = true,
   sheet,
   layers,
   images,
@@ -130,7 +218,12 @@ export function SheetCanvas({
   const [manual, setManual] = useState<{ view: Viewport; fitRequest: number }>();
   const fit = useMemo(() => fitViewport(sheet.canvas, area), [sheet.canvas, area]);
   const view = manual?.fitRequest === fitRequest ? manual.view : fit;
-  const drag = useRef<{ id: number; point: Point; view: Viewport; panning: boolean }>(null);
+  const drag = useRef<Drag>(null);
+  const space = useRef(false);
+  const [guides, setGuides] = useState<Guides>({});
+  const [dropId, setDropId] = useState<string>();
+  const selected = sheet.frames.find(({ id }) => id === tools?.selectedId);
+  const editing = tools?.editing;
   const backing = sizeCanvases(area, density);
 
   useLayoutEffect(() => {
@@ -173,67 +266,163 @@ export function SheetCanvas({
     context.setTransform(1, 0, 0, 1, 0, 0);
     context.clearRect(0, 0, backing.width, backing.height);
     context.setTransform(density, 0, 0, density, 0, 0);
-    drawTools(context, sheet, view, tools, palette);
-  }, [backing.height, backing.width, density, palette, sheet, tools, view]);
+    drawTools(context, sheet, view, tools, palette, guides, dropId);
+  }, [backing.height, backing.width, density, dropId, guides, palette, sheet, tools, view]);
 
-  const interactive = tools !== undefined;
+  const interactive = active && tools !== undefined;
+  const crop = editing?.crop;
+
+  // Обработчик колеса непассивный, чтобы прокрутка не ушла в оболочку.
   useEffect(() => {
     const target = element.current;
     if (!target || !interactive) return;
     function wheel(event: WheelEvent) {
       if (!target) return;
       event.preventDefault();
+      if (drag.current) return;
       const point = clientPoint(target, event.clientX, event.clientY);
       const delta = event.deltaY * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? area.height : 1);
       const factor = Math.exp(-Math.max(-450, Math.min(450, delta)) * 0.002);
-      setManual((current) => ({
-        fitRequest,
-        view: zoomViewport(current?.fitRequest === fitRequest ? current.view : fit, point, factor, fit.scale),
-      }));
+      if (crop?.frame.content && editing) {
+        const { rect, content } = crop.frame;
+        editing.previewCrop(
+          changeCrop(rect, crop.source, content, {
+            zoom: cropZoom(rect, crop.source, content) * factor,
+            pivot: screenToCanvas(point, view),
+          }),
+        );
+      } else {
+        setManual((current) => ({
+          fitRequest,
+          view: zoomViewport(
+            current?.fitRequest === fitRequest ? current.view : fit,
+            point,
+            factor,
+            fit.scale,
+          ),
+        }));
+      }
     }
     target.addEventListener("wheel", wheel, { passive: false });
     return () => target.removeEventListener("wheel", wheel);
-  }, [area.height, fit, fitRequest, interactive]);
+  }, [area.height, crop, editing, fit, fitRequest, interactive, view]);
+
+  function stopPointer(complete = false) {
+    const start = drag.current;
+    if (!start) return;
+    drag.current = null;
+    setGuides({});
+    const target = element.current;
+    if (target?.hasPointerCapture(start.id)) target.releasePointerCapture(start.id);
+    if (start.kind === "frame") {
+      if (complete && start.rect) editing?.finishRect(start.frame, start.rect);
+      else editing?.cancelRect();
+    }
+    if (!complete && start.kind === "crop") editing?.previewCrop(start.content);
+  }
+
+  useEffect(() => {
+    function blur() {
+      space.current = false;
+      stopPointer();
+    }
+    if (!interactive && drag.current) blur();
+    window.addEventListener("blur", blur);
+    return () => window.removeEventListener("blur", blur);
+  });
 
   function pointerDown(event: PointerEvent<HTMLDivElement>) {
-    if (!tools || drag.current || (event.button !== 0 && event.button !== 1)) return;
+    if (!interactive || !tools || drag.current || (event.button !== 0 && event.button !== 1)) return;
     event.preventDefault();
     event.currentTarget.focus();
     event.currentTarget.setPointerCapture(event.pointerId);
-    drag.current = {
-      id: event.pointerId,
-      point: clientPoint(event.currentTarget, event.clientX, event.clientY),
-      view,
-      panning: event.button === 1,
-    };
+    const point = clientPoint(event.currentTarget, event.clientX, event.clientY);
+    const base = { id: event.pointerId, point, view };
+
+    if (event.button === 1 || space.current) {
+      drag.current = { ...base, kind: "pan", panning: true };
+    } else if (crop?.frame.content) {
+      drag.current = { ...base, kind: "crop", frame: crop.frame, content: crop.frame.content };
+    } else {
+      const grip = editing && selected && hitGrip(selected.rect, view, point);
+      const frame = grip ? selected : hitFrame(sheet, screenToCanvas(point, view));
+      tools.select(frame);
+      drag.current =
+        editing && frame
+          ? { ...base, kind: "frame", sheet, frame, grip: grip || undefined }
+          : { ...base, kind: "pan", panning: false };
+    }
   }
 
   function pointerMove(event: PointerEvent<HTMLDivElement>) {
-    const start = drag.current;
-    if (start?.id !== event.pointerId) return;
+    if (!interactive) return;
     const point = clientPoint(event.currentTarget, event.clientX, event.clientY);
+    const start = drag.current;
+    if (!start) {
+      const grip = editing && !crop && selected && hitGrip(selected.rect, view, point);
+      const frame = editing && hitFrame(sheet, screenToCanvas(point, view));
+      event.currentTarget.style.cursor = space.current
+        ? "grab"
+        : grip
+          ? `${grip}-resize`
+          : crop || frame
+            ? "move"
+            : "default";
+      return;
+    }
+    if (start.id !== event.pointerId) return;
     const x = point.x - start.point.x;
     const y = point.y - start.point.y;
-    if (!start.panning && Math.hypot(x, y) < 4) return;
-    start.panning = true;
-    setManual({
-      fitRequest,
-      view: {
-        scale: start.view.scale,
-        origin: {
-          x: start.view.origin.x + x,
-          y: start.view.origin.y + y,
+    if (start.kind === "pan") {
+      if (!start.panning && Math.hypot(x, y) < 4) return;
+      start.panning = true;
+      setManual({
+        fitRequest,
+        view: {
+          scale: start.view.scale,
+          origin: { x: start.view.origin.x + x, y: start.view.origin.y + y },
         },
-      },
-    });
+      });
+    } else if (start.kind === "frame" && editing) {
+      if (!start.rect && Math.hypot(x, y) < 2) return;
+      const { scale } = start.view;
+      const { rect, guides } = moveFrame(
+        start.sheet,
+        start.frame,
+        { x: x / scale, y: y / scale },
+        start.grip,
+        scale,
+        editing.snap && !event.altKey,
+        tools?.grid ?? false,
+      );
+      start.rect = rect;
+      setGuides(guides);
+      editing.previewRect(start.frame, rect);
+    } else if (start.kind === "crop" && crop && editing) {
+      const { rect } = start.frame;
+      editing.previewCrop(
+        changeCrop(rect, crop.source, start.content, {
+          zoom: cropZoom(rect, crop.source, start.content),
+          pivot: screenToCanvas(start.point, start.view),
+          target: screenToCanvas(point, start.view),
+        }),
+      );
+    }
   }
 
-  function pointerUp(event: PointerEvent<HTMLDivElement>) {
-    const start = drag.current;
-    if (start?.id !== event.pointerId) return;
-    if (!start.panning) tools?.select(hitFrame(sheet, screenToCanvas(start.point, view)));
-    drag.current = null;
-  }
+  useImperativeHandle(editing?.materialTarget, () => (event) => {
+    const target = element.current;
+    let point: Point | undefined;
+    if (event && interactive && target) {
+      const cursor = clientPoint(target, event.clientX, event.clientY);
+      if (cursor.x >= 0 && cursor.y >= 0 && cursor.x < area.width && cursor.y < area.height) {
+        const { x, y } = screenToCanvas(cursor, view);
+        if (x >= 0 && y >= 0 && x < sheet.canvas.width && y < sheet.canvas.height) point = { x, y };
+      }
+    }
+    setDropId(point && !event?.shiftKey ? hitFrame(sheet, point)?.id : undefined);
+    return point;
+  });
 
   return (
     <div
@@ -244,12 +433,51 @@ export function SheetCanvas({
       tabIndex={interactive ? 0 : undefined}
       onPointerDown={pointerDown}
       onPointerMove={pointerMove}
-      onPointerUp={pointerUp}
-      onLostPointerCapture={() => {
-        drag.current = null;
+      onPointerUp={(event) => {
+        if (drag.current?.id === event.pointerId) stopPointer(interactive);
+      }}
+      onPointerCancel={(event) => {
+        if (drag.current?.id === event.pointerId) stopPointer();
+      }}
+      onLostPointerCapture={(event) => {
+        if (drag.current?.id === event.pointerId) stopPointer();
+      }}
+      onDoubleClick={(event) => {
+        if (!interactive || !editing) return;
+        const point = clientPoint(event.currentTarget, event.clientX, event.clientY);
+        const frame = hitFrame(sheet, screenToCanvas(point, view));
+        if (crop && frame) editing.endCrop(true);
+        else if (frame?.content) editing.beginCrop(frame);
+      }}
+      onBlur={() => {
+        space.current = false;
+        stopPointer();
+      }}
+      onKeyUp={(event) => {
+        if (event.code === "Space") space.current = false;
       }}
       onKeyDown={(event) => {
-        if (event.key === "Escape") tools?.select(undefined);
+        if (!interactive) return;
+        if (
+          drag.current &&
+          (event.ctrlKey || event.metaKey) &&
+          (event.code === "KeyZ" || event.code === "KeyY")
+        ) {
+          stopPointer();
+          event.preventDefault();
+          return;
+        }
+        if (event.key === "Escape") {
+          const hadDrag = drag.current !== null;
+          stopPointer();
+          if (crop) editing?.endCrop(false);
+          else if (!hadDrag) tools?.select(undefined);
+        }
+        if (event.key === "Enter" && crop) editing?.endCrop(true);
+        if (event.code === "Space" && !event.ctrlKey && !event.altKey && !event.metaKey) {
+          event.preventDefault();
+          space.current = true;
+        }
         if (event.code === "KeyG" && !event.repeat && !event.ctrlKey && !event.altKey && !event.metaKey) {
           tools?.toggleGrid();
         }

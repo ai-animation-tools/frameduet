@@ -9,7 +9,7 @@ document.documentElement.lang = language;
 const root = createRoot(document.getElementById("root")!);
 if (params.has("sheet")) {
   const { SheetFixture } = await import("./SheetFixture.js");
-  root.render(<SheetFixture language={language} />);
+  root.render(<SheetFixture language={language} fragments={params.has("fragments")} />);
 } else
   root.render(
     <ThemeProvider theme={createTheme({ palette: { mode } })}>

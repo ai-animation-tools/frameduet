@@ -1,29 +1,57 @@
-import type { Composition, ProjectDocument } from "./document.js";
-import { resolveFrameGeometry, type Point, type Rect, type Size, type Viewport } from "./geometry.js";
+import { sourceArea, type Composition, type ProjectDocument } from "./document.js";
+import {
+  resolveFrameGeometry,
+  roundPixelBounds,
+  type Point,
+  type Rect,
+  type Size,
+  type Viewport,
+} from "./geometry.js";
 
 interface Layer {
   id: string;
   source: Readonly<Rect>;
   destination: Rect;
   frame: Readonly<Rect>;
+  fragment?: Readonly<Rect>;
 }
 
 /** Раскладка слоёв в координатах полотна, общая для экрана и PNG. */
 export function sheetLayers(document: ProjectDocument, sheet: Composition): Layer[] {
-  const originals = new Map(document.originals.map((original) => [original.id, original]));
-  const fragments = new Map(document.fragments.map((fragment) => [fragment.id, fragment]));
   const layers: Layer[] = [];
   for (const { rect, content } of sheet.frames) {
     if (!content) continue;
     const { source, crop, fit } = content;
-    const fragment = source.kind === "fragment" ? fragments.get(source.id) : undefined;
-    const original = originals.get(fragment?.originalId ?? source.id);
-    if (!original) continue;
-    const area = crop ?? fragment?.rect ?? { x: 0, y: 0, width: original.width, height: original.height };
-    const geometry = resolveFrameGeometry(rect, area, fit);
-    layers.push({ id: original.id, source: geometry.original, destination: geometry.canvas, frame: rect });
+    const area = sourceArea(document, source);
+    if (!area) continue;
+    const geometry = resolveFrameGeometry(rect, crop ?? area.rect, fit);
+    layers.push({
+      id: area.original.id,
+      source: geometry.original,
+      destination: geometry.canvas,
+      frame: rect,
+      fragment: area.fragment?.rect,
+    });
   }
   return layers;
+}
+
+const isolated = new WeakMap<Readonly<Rect>, { image: CanvasImageSource; canvas: HTMLCanvasElement }>();
+
+function fragmentRaster(image: CanvasImageSource, fragment: Readonly<Rect>, extent: Rect) {
+  const cached = isolated.get(fragment);
+  if (cached?.image === image) return cached.canvas;
+  const canvas = document.createElement("canvas");
+  canvas.width = extent.width;
+  canvas.height = extent.height;
+  const context = canvas.getContext("2d");
+  if (!context) return;
+  // Фильтр drawImage может читать за краем исходного прямоугольника. Вырезаем
+  // фрагмент в масштабе 1:1, чтобы экран и PNG не захватывали соседние пиксели.
+  context.imageSmoothingEnabled = false;
+  context.drawImage(image, -extent.x, -extent.y);
+  isolated.set(fragment, { image, canvas });
+  return canvas;
 }
 
 /** Рисует только данные листа. Контекст уже приведён к координатам полотна. */
@@ -42,17 +70,23 @@ export function drawSheet(
     context.fillRect(0, 0, canvas.width, canvas.height);
   }
   context.imageSmoothingQuality = "high";
-  for (const { id, source, destination, frame } of layers) {
-    const image = images.get(id);
+  for (const { id, source, destination, frame, fragment } of layers) {
+    let image = images.get(id);
     if (!image) continue;
+    const extent = fragment ? roundPixelBounds(fragment) : undefined;
+    if (fragment && extent) {
+      if (extent.width === 0 || extent.height === 0) continue;
+      image = fragmentRaster(image, fragment, extent);
+      if (!image) continue;
+    }
     context.save();
     context.beginPath();
     context.rect(frame.x, frame.y, frame.width, frame.height);
     context.clip();
     context.drawImage(
       image,
-      source.x,
-      source.y,
+      source.x - (extent?.x ?? 0),
+      source.y - (extent?.y ?? 0),
       source.width,
       source.height,
       destination.x,

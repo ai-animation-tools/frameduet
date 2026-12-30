@@ -3,9 +3,10 @@ import { documentFormatVersion, type Composition, type ProjectDocument } from ".
 import { canvasToScreen, screenToCanvas } from "./geometry.js";
 import { DocumentEditor } from "./history.js";
 import { fitViewport, zoomViewport } from "./raster.js";
-import { changeSheet, hitFrame, placeOriginal, resizeSheet, sizeForRatio } from "./sheet.js";
+import { changeSheet, hitFrame, newSheet, placeMaterial, resizeSheet, sizeForRatio } from "./sheet.js";
 
 const original = { id: "image", name: "Image", path: "image.png", width: 200, height: 100 };
+const source = { kind: "original", id: original.id } as const;
 const whole = { id: "whole", rect: { x: 0, y: 0, width: 1600, height: 900 }, content: null };
 const corner = { id: "corner", rect: { x: 123, y: 42, width: 100, height: 50 }, content: null };
 const sheet: Composition = {
@@ -40,18 +41,20 @@ describe("первый лист", () => {
   });
 
   it("использует выбранную пустую рамку, первую свободную рамку и только потом свободное место", () => {
-    const filled = placeOriginal(document, original, "First", corner.id);
+    const filled = placeMaterial(document, source, sheet, { selectedId: corner.id });
     expect(filled.frameId).toBe(corner.id);
     expect(filled.document.compositions[0]?.frames[1]).toEqual({
       ...corner,
       content: { source: { id: original.id, kind: "original" }, fit: "contain", crop: null },
     });
-    const final = placeOriginal(filled.document, original, "First");
+    const final = placeMaterial(filled.document, source, filled.document.compositions[0]!);
     expect(final.frameId).toBe(whole.id);
-    expect(placeOriginal(final.document, original, "First").document).toBe(final.document);
+    expect(placeMaterial(final.document, source, final.document.compositions[0]!).document).toBe(
+      final.document,
+    );
 
     const empty = { ...document, compositions: [] };
-    const first = placeOriginal(empty, original, "First");
+    const first = placeMaterial(empty, source, newSheet("First"));
     expect(first.document.compositions[0]?.name).toBe("First");
     expect(first.document.compositions[0]?.frames[0]?.rect).toEqual({
       x: 432,
@@ -59,7 +62,7 @@ describe("первый лист", () => {
       width: 736,
       height: 368,
     });
-    const more = placeOriginal(first.document, original, "First");
+    const more = placeMaterial(first.document, source, first.document.compositions[0]!);
     const placed = more.document.compositions[0]?.frames[1]?.rect;
     expect(placed!.y + placed!.height).toBeLessThanOrEqual(266);
   });

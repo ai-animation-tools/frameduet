@@ -3,9 +3,12 @@ import {
   Workspace,
   DocumentEditor,
   documentFormatVersion,
+  decodeDocument,
   type Frame,
   type WorkspaceProps,
 } from "../src/index.js";
+
+import example from "../../../docs/examples/synthetic-project.json";
 
 const sources = [
   { id: "red", width: 96, height: 98, colors: ["#de1834"] },
@@ -52,6 +55,23 @@ function sourceURL({ width, height, colors }: (typeof sources)[number]) {
 
 const urls = new Map(sources.map((source) => [source.id, { url: sourceURL(source) }]));
 
+function colorStudy() {
+  const canvas = document.createElement("canvas");
+  canvas.width = 300;
+  canvas.height = 200;
+  const draw = canvas.getContext("2d")!;
+  for (const [index, color] of ["#de1834", "#1c53da", "#16c735", "#ee961c", "#741bd7", "#20ccdd"].entries()) {
+    draw.fillStyle = color;
+    draw.fillRect((index % 3) * 100, Math.floor(index / 3) * 100, 100, 100);
+  }
+  draw.fillStyle = "#ffffff";
+  draw.fillRect(147, 47, 6, 6);
+  draw.clearRect(8, 8, 15, 11);
+  return canvas.toDataURL();
+}
+
+urls.set("original-1", { url: colorStudy() });
+
 async function download(png: Blob) {
   const url = URL.createObjectURL(png);
   const link = document.createElement("a");
@@ -62,24 +82,34 @@ async function download(png: Blob) {
 }
 
 /** Синтетический лист с режимами вписывания, заполнения и пустой рамкой. */
-export function SheetFixture({ language }: { language: WorkspaceProps["language"] }) {
+export function SheetFixture({
+  language,
+  fragments,
+}: {
+  language: WorkspaceProps["language"];
+  fragments: boolean;
+}) {
   const [editor] = useState(
     () =>
-      new DocumentEditor({
-        formatVersion: documentFormatVersion,
-        originals: sources.map(({ id, width, height }) => ({
-          id,
-          name: id,
-          path: `${id}.png`,
-          width,
-          height,
-        })),
-        fragments: [],
-        collections: [],
-        compositions: [
-          { id: "sheet", name: "Sheet", canvas: { width: 300, height: 200, background: null }, frames },
-        ],
-      }),
+      new DocumentEditor(
+        fragments
+          ? decodeDocument(JSON.stringify(example))
+          : {
+              formatVersion: documentFormatVersion,
+              originals: sources.map(({ id, width, height }) => ({
+                id,
+                name: id,
+                path: `${id}.png`,
+                width,
+                height,
+              })),
+              fragments: [],
+              collections: [],
+              compositions: [
+                { id: "sheet", name: "Sheet", canvas: { width: 300, height: 200, background: null }, frames },
+              ],
+            },
+      ),
   );
   const [snapshot, setSnapshot] = useState(editor.document);
 

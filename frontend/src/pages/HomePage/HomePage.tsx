@@ -1,4 +1,5 @@
 import { useCallback } from "react";
+import { useLocation } from "react-router-dom";
 import { useTheme } from "@mui/material/styles";
 import { Workspace } from "../../../editor/src";
 import { AppError } from "../../api";
@@ -10,6 +11,7 @@ const nativeDropTarget = { id: "library-file-drop", "data-file-drop-target": tru
 
 /** Рабочее пространство редактора с документом, открытым в текущем сеансе. */
 export function HomePage() {
+  const { pathname } = useLocation();
   const language = useLang();
   const { t } = useI18n();
   const { app: theme } = useTheme();
@@ -40,6 +42,7 @@ export function HomePage() {
 
   return (
     <Workspace
+      active={pathname === "/"}
       document={document}
       language={language}
       theme={theme}

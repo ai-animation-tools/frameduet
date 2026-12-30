@@ -6,11 +6,35 @@ import {
   type CSSProperties,
   type DragEvent,
   type HTMLAttributes,
+  type KeyboardEvent as ReactKeyboardEvent,
 } from "react";
-import type { Original, ProjectDocument } from "./document.js";
+import {
+  sourceArea,
+  type Composition,
+  type Frame,
+  type FrameContent,
+  type Original,
+  type ProjectDocument,
+  type Reference,
+  type SourceKind,
+} from "./document.js";
+import { FrameControls, type FrameAction } from "./FrameControls.js";
+import { alignFrame, fitFrame, withRect } from "./frameMotion.js";
+import type { Fit, Point } from "./geometry.js";
 import { messages } from "./messages.js";
-import type { DocumentChange } from "./history.js";
-import { changeSheet, placeOriginal, resizeSheet } from "./sheet.js";
+import type { DocumentChange, FrameSelection } from "./history.js";
+import {
+  changeSheet,
+  copyFrame,
+  newFrame,
+  newSheet,
+  orderFrame,
+  placeMaterial,
+  resizeSheet,
+  updateFrame,
+} from "./sheet.js";
+import { MaterialButton } from "./MaterialButton.js";
+import type { MaterialTarget } from "./SheetCanvas.js";
 import { SheetControls } from "./SheetControls.js";
 import { SheetSurface, type SheetOutput } from "./SheetSurface.js";
 import type { WorkspaceImage } from "./sheetImages.js";
@@ -37,6 +61,8 @@ export interface WorkspaceProps {
   language: keyof typeof messages;
   theme: WorkspaceTheme;
   editing?: WorkspaceEditing;
+  /** Оболочка может скрыть редактор, сохранив открытый документ. */
+  active?: boolean;
   library?: {
     imageSource: (id: string) => WorkspaceImage | undefined;
     onPick: () => void;
@@ -109,19 +135,45 @@ function LibrarySection({
 }
 
 /** Общая компоновка редактора. Режим и открытые панели не входят в документ. */
-export function Workspace({ document, language, theme, library, editing }: WorkspaceProps) {
+export function Workspace({ document, language, theme, library, editing, active = true }: WorkspaceProps) {
   const [mode, setMode] = useState<(typeof modes)[number]>("assemble");
   const [libraryOpen, setLibraryOpen] = useState(true);
   const [inspectorOpen, setInspectorOpen] = useState(true);
-  const [selectedId, setSelectedId] = useState<string>();
-  const [selectedFrameId, selectFrame] = useState<string>();
+  const [material, selectMaterial] = useState<Reference<SourceKind>>();
+  const materialTarget = useRef<MaterialTarget>(null);
+  const [compositionId, selectComposition] = useState<string>();
+  const [frameSelection, selectFrame] = useState<FrameSelection>();
+  const [draft, setDraft] = useState<{ base: Frame; frame: Frame }>();
+  const [cropDraft, setCropDraft] = useState<{ base: Frame; content: FrameContent }>();
+  const [snap, setSnap] = useState(true);
+  const nameDialog = useRef<HTMLDialogElement>(null);
+  const [naming, setNaming] = useState<{ sheet?: Composition; name: string }>();
+  const [wasActive, setWasActive] = useState(active);
+  if (wasActive !== active) {
+    setWasActive(active);
+    setDraft(undefined);
+    setCropDraft(undefined);
+  }
   const [noSpace, setNoSpace] = useState(false);
   const [full, setFull] = useState(false);
   const root = useRef<HTMLDivElement>(null);
-  const sheet = document.compositions[0];
-  const selectedFrame = sheet?.frames.find(({ id }) => id === selectedFrameId);
-  const selected = document.originals.find((item) => item.id === selectedId);
-  const selectedImage = selected && library?.imageSource(selected.id);
+  const sheet = document.compositions.find(({ id }) => id === compositionId) ?? document.compositions[0];
+  const selectedFrame =
+    sheet && frameSelection?.compositionId === sheet.id
+      ? sheet.frames.find(({ id }) => id === frameSelection.frameId)
+      : undefined;
+  const crop = cropDraft && selectedFrame === cropDraft.base ? cropDraft : undefined;
+  const cropSource = crop && sourceArea(document, crop.content.source);
+  const shownFrame = crop
+    ? { ...crop.base, content: crop.content }
+    : draft && draft.base === selectedFrame
+      ? draft.frame
+      : selectedFrame;
+  const shownSheet =
+    sheet && selectedFrame && shownFrame ? updateFrame(sheet, selectedFrame, shownFrame) : sheet;
+  const area = material && sourceArea(document, material);
+  const selected = area?.fragment ?? area?.original;
+  const selectedImage = !area?.fragment && area && library?.imageSource(area.original.id);
   const generatedLibraryId = useId();
   const libraryId = library?.dropTargetProps?.id ?? generatedLibraryId;
   const inspectorId = useId();
@@ -175,24 +227,162 @@ export function Workspace({ document, language, theme, library, editing }: Works
     }
   }
 
-  function placeSelected() {
-    if (!selected || !editing) return;
-    let placed: { frameId?: string } = {};
+  useEffect(() => {
+    const target = nameDialog.current;
+    if (naming && active && !target?.open) target?.showModal();
+    else if (!active && target?.open) target.close();
+  }, [active, naming]);
+
+  function cancelEdits() {
+    setDraft(undefined);
+    setCropDraft(undefined);
+  }
+
+  function switchSheet(id: string) {
+    cancelEdits();
+    selectComposition(id);
+    selectFrame(undefined);
+    setNoSpace(false);
+  }
+
+  function chooseFrame(frame: Frame | undefined) {
+    cancelEdits();
+    selectFrame(sheet && frame ? { compositionId: sheet.id, frameId: frame.id } : undefined);
+  }
+
+  function applyFrame(base: Frame, next: Frame | null) {
+    if (sheet && editing) editing.apply(changeSheet(sheet.id, (current) => updateFrame(current, base, next)));
+  }
+
+  function place(source: Reference<SourceKind>, drop?: { point: Point; forceNew: boolean }) {
+    if (!editing) return;
+    cancelEdits();
+    const target = sheet ?? newSheet(t("firstSheet"));
+    let frameId: string | undefined;
     editing.apply((current) => {
-      const original = current.originals.find(({ id }) => id === selected.id);
-      if (!original) return current;
-      const next = placeOriginal(current, original, t("firstSheet"), selectedFrame?.id);
-      placed = next;
+      const currentSheet = sheet ? current.compositions.find(({ id }) => id === sheet.id) : target;
+      if (!currentSheet) return current;
+      const next = placeMaterial(current, source, currentSheet, { selectedId: selectedFrame?.id, drop });
+      frameId = next.frameId;
       return next.document;
     });
-    setNoSpace(placed.frameId === undefined);
-    if (placed.frameId) selectFrame(placed.frameId);
+    setNoSpace(!drop && frameId === undefined);
+    if (frameId) {
+      selectComposition(target.id);
+      selectFrame({ compositionId: target.id, frameId });
+    }
+  }
+
+  function addBlankFrame() {
+    if (!editing) return;
+    const target = sheet ?? newSheet(t("firstSheet"));
+    const frame = newFrame(target);
+    editing.apply(
+      sheet
+        ? changeSheet(sheet.id, (current) => ({ ...current, frames: [...current.frames, frame] }))
+        : (current) => ({
+            ...current,
+            compositions: [...current.compositions, { ...target, frames: [frame] }],
+          }),
+    );
+    selectComposition(target.id);
+    selectFrame({ compositionId: target.id, frameId: frame.id });
+    setNoSpace(false);
+  }
+
+  function nameSheet() {
+    const name = naming?.name.trim();
+    if (!name || !editing) return;
+    if (naming?.sheet) {
+      editing.apply(
+        changeSheet(naming.sheet.id, (current) => (current.name === name ? current : { ...current, name })),
+      );
+    } else {
+      const composition = newSheet(name);
+      editing.apply((current) => ({ ...current, compositions: [...current.compositions, composition] }));
+      switchSheet(composition.id);
+    }
+    nameDialog.current?.close();
+  }
+
+  function frameAction(action: FrameAction) {
+    if (!sheet || !editing || !selectedFrame || crop) return;
+    if (action === "duplicateFrame") {
+      const copy = copyFrame(sheet, selectedFrame);
+      editing.apply(changeSheet(sheet.id, (current) => ({ ...current, frames: [...current.frames, copy] })));
+      chooseFrame(copy);
+    } else if (action === "deleteFrame") {
+      applyFrame(selectedFrame, null);
+      chooseFrame(undefined);
+    } else if (action === "clearFrame" && selectedFrame.content) {
+      applyFrame(selectedFrame, { ...selectedFrame, content: null });
+    } else if (action === "bringFront" || action === "sendBack") {
+      editing.apply(
+        changeSheet(sheet.id, (current) =>
+          orderFrame(current, selectedFrame, action === "bringFront" ? "front" : "back"),
+        ),
+      );
+    }
+  }
+
+  function beginCrop(frame: Frame) {
+    if (!sheet || !frame.content || !sheet.frames.includes(frame)) return;
+    chooseFrame(frame);
+    setCropDraft({ base: frame, content: frame.content });
+  }
+
+  function endCrop(accept: boolean) {
+    if (crop && accept && crop.content !== crop.base.content) {
+      applyFrame(crop.base, { ...crop.base, content: crop.content });
+    }
+    setCropDraft(undefined);
+  }
+
+  function previewCrop(content: FrameContent) {
+    setCropDraft((current) => (current ? { ...current, content } : current));
+  }
+
+  function changeFit(fit: Fit) {
+    const content = shownFrame?.content;
+    if (!selectedFrame || !content || (fit === content.fit && content.crop === null)) return;
+    const changed = { ...content, fit, crop: null };
+    if (crop) previewCrop(changed);
+    else applyFrame(selectedFrame, { ...selectedFrame, content: changed });
+  }
+
+  function history(direction: "undo" | "redo") {
+    if (!editing) return;
+    if (crop) {
+      if (direction === "undo") endCrop(false);
+      return;
+    }
+    cancelEdits();
+    setNoSpace(false);
+    editing[direction]();
+  }
+
+  function workspaceKeys(event: ReactKeyboardEvent<HTMLDivElement>) {
+    if (
+      !active ||
+      !editing ||
+      mode !== "assemble" ||
+      event.defaultPrevented ||
+      !(event.target instanceof Element) ||
+      event.target.closest("input, textarea, select, [contenteditable], dialog")
+    )
+      return;
+    const mod = event.ctrlKey || event.metaKey;
+    if (mod && !event.altKey && (event.code === "KeyZ" || event.code === "KeyY")) {
+      event.preventDefault();
+      history(event.code === "KeyY" || event.shiftKey ? "redo" : "undo");
+    }
   }
 
   return (
     <div
       ref={root}
       lang={language}
+      onKeyDown={workspaceKeys}
       onDragOver={preventFileNavigation}
       onDrop={preventFileNavigation}
       style={{
@@ -239,7 +429,10 @@ export function Workspace({ document, language, theme, library, editing }: Works
                 color: mode === value ? theme.onPrimary : theme.text,
                 background: mode === value ? theme.primary : theme.paper,
               }}
-              onClick={() => setMode(value)}
+              onClick={() => {
+                if (value !== mode) cancelEdits();
+                setMode(value);
+              }}
             >
               {t(value)}
             </button>
@@ -291,12 +484,58 @@ export function Workspace({ document, language, theme, library, editing }: Works
               empty={t("noCollections")}
               muted={theme.muted}
             />
-            <LibrarySection
-              title={t("compositions")}
-              entries={document.compositions}
-              empty={t("noCompositions")}
-              muted={theme.muted}
-            />
+            {editing ? (
+              <section style={{ display: "grid", gap: 6 }}>
+                <h3 style={subtitleStyle}>{t("compositions")}</h3>
+                {sheet ? (
+                  <select
+                    aria-label={t("compositions")}
+                    style={{ ...buttonStyle, width: "100%", minWidth: 0 }}
+                    value={sheet.id}
+                    onChange={(event) => switchSheet(event.target.value)}
+                  >
+                    {document.compositions.map(({ id, name }) => (
+                      <option value={id} key={id}>
+                        {name}
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <p style={{ margin: 0, color: theme.muted }}>{t("noCompositions")}</p>
+                )}
+                <div style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>
+                  <button
+                    type="button"
+                    style={buttonStyle}
+                    onClick={() => {
+                      cancelEdits();
+                      setNaming({ name: sheet ? "" : t("firstSheet") });
+                    }}
+                  >
+                    {t("newSheet")}
+                  </button>
+                  {sheet && (
+                    <button
+                      type="button"
+                      style={buttonStyle}
+                      onClick={() => {
+                        cancelEdits();
+                        setNaming({ sheet, name: sheet.name });
+                      }}
+                    >
+                      {t("renameSheet")}
+                    </button>
+                  )}
+                </div>
+              </section>
+            ) : (
+              <LibrarySection
+                title={t("compositions")}
+                entries={document.compositions}
+                empty={t("noCompositions")}
+                muted={theme.muted}
+              />
+            )}
             <section
               aria-label={t("materials")}
               style={{
@@ -319,18 +558,25 @@ export function Workspace({ document, language, theme, library, editing }: Works
                 <p style={{ margin: 0, color: theme.muted }}>{t("noMaterials")}</p>
               )}
               {library && <p style={{ margin: 0, color: theme.muted }}>{t("dropImages")}</p>}
-              {document.originals.length > 0 && (
+              {(document.originals.length > 0 || document.fragments.length > 0) && (
                 <ul role="list" style={{ listStyle: "none", padding: 0, margin: 0, display: "grid", gap: 4 }}>
-                  {document.originals.map((original) => {
-                    const imageSource = library?.imageSource(original.id);
+                  {[
+                    ...document.originals.map((item) => ({ item, kind: "original" as const })),
+                    ...document.fragments.map((item) => ({ item, kind: "fragment" as const })),
+                  ].map(({ item, kind }) => {
+                    const imageSource = kind === "original" ? library?.imageSource(item.id) : undefined;
+                    const pressed = material?.id === item.id && material.kind === kind;
                     return (
-                      <li key={original.id} style={{ minWidth: 0 }}>
-                        <button
-                          type="button"
-                          title={original.name}
-                          aria-pressed={selectedId === original.id}
+                      <li key={`${kind}:${item.id}`} style={{ minWidth: 0 }}>
+                        <MaterialButton
+                          name={item.name}
+                          selected={pressed}
+                          target={
+                            active && editing && mode === "assemble" && sheet ? materialTarget : undefined
+                          }
+                          onPlace={(point, forceNew) => place({ kind, id: item.id }, { point, forceNew })}
                           onClick={() => {
-                            setSelectedId(original.id);
+                            selectMaterial({ kind, id: item.id });
                             setNoSpace(false);
                           }}
                           style={{
@@ -341,37 +587,29 @@ export function Workspace({ document, language, theme, library, editing }: Works
                             gap: 8,
                             paddingInline: 4,
                             textAlign: "start",
-                            color: selectedId === original.id ? theme.onPrimary : theme.text,
-                            background: selectedId === original.id ? theme.primary : theme.paper,
+                            color: pressed ? theme.onPrimary : theme.text,
+                            background: pressed ? theme.primary : theme.paper,
                           }}
                         >
-                          {imageSource && library && (
+                          {imageSource && library && "path" in item && (
                             <MaterialImage
-                              original={original}
+                              original={item}
                               source={imageSource}
                               onError={library.onImageError}
                             />
                           )}
-                          <span style={{ overflowWrap: "anywhere", minWidth: 0 }}>{original.name}</span>
-                        </button>
+                        </MaterialButton>
                       </li>
                     );
                   })}
                 </ul>
               )}
-              {editing && selected && mode === "assemble" && (
-                <button type="button" style={buttonStyle} onClick={placeSelected}>
+              {editing && material && selected && mode === "assemble" && (
+                <button type="button" style={buttonStyle} onClick={() => place(material)}>
                   {t("placeImage")}
                 </button>
               )}
               {noSpace && mode === "assemble" && <p role="status">{t("noSpace")}</p>}
-              {document.fragments.length > 0 && (
-                <ul style={{ margin: 0, paddingInlineStart: 20 }}>
-                  {document.fragments.map((item) => (
-                    <li key={item.id}>{item.name}</li>
-                  ))}
-                </ul>
-              )}
             </section>
           </div>
         </aside>
@@ -379,18 +617,41 @@ export function Workspace({ document, language, theme, library, editing }: Works
           aria-label={t("workspaceCanvas")}
           style={{ display: "grid", gridTemplateRows: "minmax(0, 1fr)", minWidth: 0, minHeight: 0 }}
         >
-          {sheet && mode === "assemble" ? (
+          {sheet && shownSheet && mode === "assemble" ? (
             <div style={{ display: "grid", gridTemplateRows: "auto minmax(0, 1fr) auto", minHeight: 0 }}>
               <SheetSurface
+                key={sheet.id}
+                active={active}
                 document={document}
                 sheet={sheet}
+                shownSheet={shownSheet}
                 palette={theme}
                 button={buttonStyle}
                 t={t}
                 imageSource={library?.imageSource}
                 output={editing?.output}
                 selectedId={selectedFrame?.id}
-                select={(frame) => selectFrame(frame?.id)}
+                select={chooseFrame}
+                addFrame={editing && addBlankFrame}
+                toggleSnap={() => setSnap((value) => !value)}
+                canvasEditing={
+                  editing && {
+                    snap,
+                    crop:
+                      shownFrame && cropSource ? { frame: shownFrame, source: cropSource.rect } : undefined,
+                    previewRect: (base, rect) => setDraft({ base, frame: withRect(base, rect) }),
+                    finishRect: (base, rect) => {
+                      setDraft(undefined);
+                      applyFrame(base, withRect(base, rect));
+                      setNoSpace(false);
+                    },
+                    cancelRect: () => setDraft(undefined),
+                    beginCrop,
+                    previewCrop,
+                    endCrop,
+                    materialTarget,
+                  }
+                }
                 toggleFull={toggleFull}
                 full={full}
               />
@@ -410,6 +671,11 @@ export function Workspace({ document, language, theme, library, editing }: Works
             >
               <div>
                 <p role="status">{t(mode === "assemble" ? "noComposition" : "noSheet")}</p>
+                {editing && active && mode === "assemble" && (
+                  <button type="button" style={buttonStyle} onClick={addBlankFrame}>
+                    {t("addFrame")}
+                  </button>
+                )}
                 {full && (
                   <button type="button" style={buttonStyle} onClick={toggleFull}>
                     {t("exitFullView")}
@@ -432,20 +698,25 @@ export function Workspace({ document, language, theme, library, editing }: Works
                 <button
                   type="button"
                   style={buttonStyle}
-                  disabled={!editing.canUndo}
+                  disabled={!editing.canUndo && !crop}
                   onClick={() => {
-                    setNoSpace(false);
-                    editing.undo();
+                    history("undo");
                   }}
                 >
                   {t("undo")}
                 </button>
-                <button type="button" style={buttonStyle} disabled={!editing.canRedo} onClick={editing.redo}>
+                <button
+                  type="button"
+                  style={buttonStyle}
+                  disabled={!editing.canRedo || !!crop}
+                  onClick={() => history("redo")}
+                >
                   {t("redo")}
                 </button>
               </div>
               {sheet && (
                 <SheetControls
+                  key={sheet.id}
                   canvas={sheet.canvas}
                   button={buttonStyle}
                   t={t}
@@ -463,19 +734,35 @@ export function Workspace({ document, language, theme, library, editing }: Works
                   }
                 />
               )}
-              {selectedFrame && (
-                <p role="status" style={{ margin: 0 }}>
-                  {t(selectedFrame.content === null ? "emptyFrame" : "chosenFrame")}
-                </p>
+              {selectedFrame && shownFrame && sheet && (
+                <FrameControls
+                  key={selectedFrame.id}
+                  frame={shownFrame}
+                  button={buttonStyle}
+                  t={t}
+                  cropping={!!crop}
+                  onRect={(rect) =>
+                    applyFrame(selectedFrame, withRect(selectedFrame, fitFrame(rect, sheet.canvas)))
+                  }
+                  onAlign={(alignment) =>
+                    applyFrame(
+                      selectedFrame,
+                      withRect(selectedFrame, alignFrame(selectedFrame.rect, sheet.canvas, alignment)),
+                    )
+                  }
+                  onFit={changeFit}
+                  onAction={frameAction}
+                  onCrop={() => beginCrop(selectedFrame)}
+                />
               )}
             </div>
           )}
-          {selected ? (
+          {selected && area ? (
             <div style={{ display: "grid", gap: 8, marginTop: 16 }}>
               {selectedImage && library && (
                 <MaterialImage
                   key={selected.id}
-                  original={selected}
+                  original={area.original}
                   source={selectedImage}
                   preview
                   onError={library.onImageError}
@@ -483,7 +770,7 @@ export function Workspace({ document, language, theme, library, editing }: Works
               )}
               <p style={{ margin: 0 }}>{selected.name}</p>
               <p style={{ margin: 0, color: theme.muted }} title={t("imageDimensions")}>
-                {selected.width} × {selected.height}
+                {area.rect.width} × {area.rect.height}
               </p>
             </div>
           ) : (
@@ -491,6 +778,42 @@ export function Workspace({ document, language, theme, library, editing }: Works
           )}
         </aside>
       </div>
+      <dialog
+        ref={nameDialog}
+        aria-label={t(naming?.sheet ? "renameSheet" : "newSheet")}
+        onClose={() => setNaming(undefined)}
+        style={{ border: line, borderRadius: 8, background: theme.paper, color: theme.text }}
+      >
+        {naming && (
+          <form
+            onSubmit={(event) => {
+              event.preventDefault();
+              nameSheet();
+            }}
+            style={{ display: "grid", gap: 12 }}
+          >
+            <label style={{ display: "grid", gap: 4 }}>
+              {t("sheetName")}
+              <input
+                type="text"
+                autoFocus
+                required
+                value={naming.name}
+                style={buttonStyle}
+                onChange={(event) => setNaming({ ...naming, name: event.target.value })}
+              />
+            </label>
+            <div style={{ display: "flex", gap: 6 }}>
+              <button type="submit" style={buttonStyle} disabled={!naming.name.trim()}>
+                {t(naming.sheet ? "saveSheetName" : "createSheet")}
+              </button>
+              <button type="button" style={buttonStyle} onClick={() => nameDialog.current?.close()}>
+                {t("cancel")}
+              </button>
+            </div>
+          </form>
+        )}
+      </dialog>
     </div>
   );
 }
