@@ -2,7 +2,9 @@ import { defineConfig } from "@playwright/test";
 
 // Сквозные сценарии интерфейса на моках (D-036): только Chromium, без Go и без сети.
 // Окно на трёх ОС проверяет smoke, здесь — сам интерфейс.
-const PORT = Number(process.env.E2E_PORT) || 9255;
+// При проверке потребителя нельзя запускать вместо него собственный сервер на свободном порту.
+const externalPort = process.env.E2E_EXTERNAL_PORT;
+const PORT = externalPort ?? (Number(process.env.E2E_PORT) || 9255);
 
 export default defineConfig({
   testDir: "./e2e",
@@ -21,10 +23,13 @@ export default defineConfig({
     locale: "ru-RU",
     trace: "retain-on-failure",
   },
-  webServer: {
-    command: `yarn dev --port ${PORT}`,
-    url: `http://127.0.0.1:${PORT}`,
-    reuseExistingServer: !process.env.CI,
-    timeout: 60_000,
-  },
+  webServer:
+    externalPort !== undefined
+      ? undefined
+      : {
+          command: `yarn dev --port ${PORT}`,
+          url: `http://127.0.0.1:${PORT}`,
+          reuseExistingServer: !process.env.CI,
+          timeout: 60_000,
+        },
 });

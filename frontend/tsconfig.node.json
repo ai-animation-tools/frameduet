@@ -2,7 +2,7 @@
   // Конфиги сборки и тестов выполняются в Node: им нужны типы Node, коду интерфейса — нет.
   "compilerOptions": {
     "target": "ES2023",
-    "lib": ["ES2023"],
+    "lib": ["ES2023", "DOM"],
     "module": "ESNext",
     "skipLibCheck": true,
     "moduleResolution": "bundler",

@@ -52,6 +52,16 @@
 
 Ещё: [`frontend/e2e`](../frontend/e2e).
 
+## Редактор и оригиналы для внешних оболочек
+
+Документы: [docs/development.md#подключение-редактора](development.md#подключение-редактора).
+
+| Пакет | Назначение |
+| --- | --- |
+| [`project`](../project) | Читает оригиналы для композиций без участия оконной оболочки. |
+
+Ещё: [`frontend/editor`](../frontend/editor).
+
 ## Сборка и поставки
 
 Документы: [docs/packaging.md](packaging.md), [docs/release.md](release.md), [docs/ci.md](ci.md).

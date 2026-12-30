@@ -1,0 +1,14 @@
+{
+  "extends": "../tsconfig.app.json",
+  "compilerOptions": {
+    "types": ["react"],
+    "tsBuildInfoFile": "../node_modules/.tmp/tsconfig.editor.tsbuildinfo",
+    "rootDir": "./src",
+    "outDir": "./dist",
+    "noEmit": false,
+    "allowImportingTsExtensions": false,
+    "declaration": true
+  },
+  "include": ["src"],
+  "exclude": ["src/**/*.test.*"]
+}

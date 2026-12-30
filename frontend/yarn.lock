@@ -464,6 +464,14 @@ __metadata:
   languageName: node
   linkType: hard
 
+"@frameduet/editor@workspace:editor":
+  version: 0.0.0-use.local
+  resolution: "@frameduet/editor@workspace:editor"
+  peerDependencies:
+    react: ^19.0.0
+  languageName: unknown
+  linkType: soft
+
 "@humanfs/core@npm:^0.19.2":
   version: 0.19.2
   resolution: "@humanfs/core@npm:0.19.2"

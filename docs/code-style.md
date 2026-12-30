@@ -63,7 +63,7 @@
 | Вызов Go оборачивается `call()`: наружу выходит только `AppError` с кодом | обзором |
 | Текст ошибки — `t("errors.<код>", params)`, а не `message` | обзором |
 | Ни одной строки интерфейса в JSX — только `t("ключ")` | `wails3 task lint:frontend` (правило `i18next/no-literal-string`); что правило включено — `frontend/src/test/i18n-lint.test.ts` |
-| Чистые функции (форматирование, вычисления) — в `frontend/src/logic/` с тестами | обзором |
+| Чистые функции оболочки — в `frontend/src/logic/`, вычисления [редактора](development.md#подключение-редактора) — в `frontend/editor/src/`. Тесты рядом с кодом | обзором |
 | Подписка на событие возвращает отписку, и компонент или стор её вызывает | обзором |
 
 Примеры из шаблона: источник данных — `frontend/src/api/source.ts` и `frontend/src/api/wailsSource.ts`; действие стора с показом ошибки — `run` в `frontend/src/store/appStore.ts`; чистая функция с тестом — `frontend/src/logic/format.ts`.

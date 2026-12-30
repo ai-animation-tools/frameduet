@@ -2,7 +2,7 @@
 
 [Русский](README.md)
 
-FrameDuet is designed to combine images into sheets and split sheets into individual images. This repository currently contains the desktop shell. Editing tools are not yet implemented.
+FrameDuet is designed to combine images into sheets and split sheets into individual images. The app currently opens a basic desktop shell. Developers can use the [editor component](docs/development.md#подключение-редактора) to move a single frame, adjust its crop and export a PNG.
 
 The project was created from the [desktop-app-template-go-wails](https://github.com/yarkovaleksei/desktop-app-template-go-wails) template: Go, Wails 3, React and MUI, builds for Linux, Windows and macOS, updates from GitHub Releases.
 
@@ -62,7 +62,8 @@ wails3 task dev
 main.go, desktop.go   entry point and desktop integration
 internal/             app (Wails services), appinfo, settings, texts, updatecheck,
                       repodocs (code map), archtest (repository rules)
-frontend/             React + MUI: src/ (api, store, pages, i18n, theme), e2e/, bindings/
+project/              read original PNG files without Wails
+frontend/             React + MUI: src/ (api, store, pages, i18n, theme), editor/, e2e/, bindings/
 build/                Wails configuration, icons, Linux, Windows and macOS packages
 scripts/              icon (icon generator), smoke-desktop.sh
 docs/                 guides and the code map
