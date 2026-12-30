@@ -151,19 +151,27 @@ function drawTools(
   context.globalAlpha = 1;
   for (const [index, { id, rect, content }] of sheet.frames.entries()) {
     const selected = id === tools.selectedId || tools.slice?.selected.has(id);
+    const regionSelected = tools.slice && selected;
     if (content !== null && !selected) continue;
     const left = canvasToScreen(rect, view);
     const w = rect.width * view.scale;
     const h = rect.height * view.scale;
     if (tools.slice) {
       if (w >= 28 && h >= 24) {
+        const checked = selected && w >= 44;
+        const labelWidth = checked ? 38 : 22;
         context.fillStyle = selected ? palette.primary : palette.paper;
-        context.fillRect(left.x + 4, left.y + 4, 22, 16);
+        context.fillRect(left.x + 4, left.y + 4, labelWidth, 16);
         context.fillStyle = selected ? palette.paper : palette.text;
         context.font = "12px sans-serif";
         context.textAlign = "center";
         context.textBaseline = "middle";
-        context.fillText(String(index + 1), left.x + 15, left.y + 12, 20);
+        context.fillText(
+          checked ? `✓ ${index + 1}` : String(index + 1),
+          left.x + 4 + labelWidth / 2,
+          left.y + 12,
+          labelWidth - 2,
+        );
       }
     } else if (content === null) {
       context.fillStyle = palette.paper;
@@ -178,9 +186,15 @@ function drawTools(
         context.fillText("+", left.x + w / 2, left.y + h / 2);
       }
     }
-    context.strokeStyle = selected ? palette.primary : palette.text;
-    context.lineWidth = selected ? 2 : 1;
     context.setLineDash(content === null && (!tools.slice || !selected) ? [5, 4] : []);
+    // Контрастная окантовка остаётся видимой, когда цвет фото совпадает с цветом выделения.
+    if (regionSelected) {
+      context.strokeStyle = palette.paper;
+      context.lineWidth = 6;
+      context.strokeRect(left.x, left.y, w, h);
+    }
+    context.strokeStyle = selected ? palette.primary : palette.text;
+    context.lineWidth = regionSelected ? 3 : selected ? 2 : 1;
     context.strokeRect(left.x, left.y, w, h);
   }
   const selected = sheet.frames.find(({ id }) => id === tools.selectedId);
@@ -511,7 +525,10 @@ export function SheetCanvas({
       setGuides(guides);
       slicing.previewMotion(start.sheet, start.updated ?? start.sheet);
     } else if (start.kind === "frame" && motion) {
-      if (!start.updated && Math.hypot(x, y) < 2) return;
+      // При выборе области даже лёгкое движение мыши может замкнуть зазор из-за привязки.
+      // Порог измеряем на экране до привязки. Маркеры сохраняют точность коротких движений.
+      const distance = Math.hypot(x, y);
+      if (!start.updated && (slicing && !start.grip ? distance <= 10 : distance < 2)) return;
       const { scale } = start.view;
       const { rect, guides } = moveFrame(
         start.sheet,

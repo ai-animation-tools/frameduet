@@ -164,6 +164,31 @@ async function importStripes(page: Page) {
   await page.getByRole("button", { name: "Lay out grid" }).click();
 }
 
+test("небольшое движение при выборе области не сдвигает сетку и не добавляет шаг отмены", async ({
+  page,
+}) => {
+  await open(page, "/", { lang: "en" });
+  await importStripes(page);
+  const viewport = page.getByRole("group", { name: "Editor canvas" });
+  const paper = (await viewport.locator("div").first().boundingBox())!;
+  const x = paper.x + paper.width / 2;
+  const y = paper.y + paper.height / 4;
+  const field = page.getByRole("spinbutton", { name: "X, px" });
+  const second = page.getByRole("checkbox", { name: "Region 2", exact: true });
+
+  // Пока кнопка нажата, рука может чуть сместиться и при первом, и при повторном выборе.
+  for (const dx of [-2, -10]) {
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + dx, y);
+    await page.mouse.up();
+    await expect(second).toBeChecked();
+    await expect(field).toHaveValue("114");
+  }
+  await viewport.press("Control+z");
+  await expect(second).toHaveCount(0);
+});
+
 test("сохраняет два именованных фрагмента и использует их после открытия проекта", async ({ page }) => {
   await open(page, "/", { lang: "en" });
   await importStripes(page);
