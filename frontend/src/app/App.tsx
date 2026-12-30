@@ -33,7 +33,7 @@ function Themed({ source }: { source: DataSource }) {
   return (
     <I18nProvider lang={lang}>
       <ThemeProvider theme={theme}>
-        <CssBaseline />
+        <CssBaseline enableColorScheme />
         <ErrorBoundary onError={(r) => void reportError(r)}>
           <HashRouter>
             <Shell workspace={<HomePage />}>
