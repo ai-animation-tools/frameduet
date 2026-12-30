@@ -6,6 +6,7 @@
 package main
 
 import (
+	"context"
 	"embed"
 	"flag"
 	"fmt"
@@ -25,6 +26,7 @@ import (
 	"github.com/ai-animation-tools/frameduet/internal/app"
 	"github.com/ai-animation-tools/frameduet/internal/appinfo"
 	"github.com/ai-animation-tools/frameduet/internal/settings"
+	"github.com/ai-animation-tools/frameduet/project"
 )
 
 // version задаётся при сборке флагом -ldflags "-X main.version=…" из тега vX.Y.Z.
@@ -133,10 +135,29 @@ func run() int {
 	// window объявлен до application.New: повторный запуск показывает окно,
 	// которое создаётся после.
 	var window *application.WebviewWindow
+	library := project.NewWorkingLibrary(dirs.Cache)
+	defer func() {
+		if err := library.Close(); err != nil {
+			log.Warn("рабочая библиотека не удалена", "error", err)
+		}
+	}()
+	session, cancelSession := context.WithCancel(context.Background())
+	defer cancelSession()
+	libraryService := app.NewLibraryService(app.LibraryOptions{
+		Library: library, Log: log,
+		Pick: func(title, filter string) ([]string, error) {
+			return wailsApp.Dialog.OpenFile().
+				AttachToWindow(window).
+				SetTitle(title).
+				AddFilter(filter, "*.png;*.PNG;*.jpg;*.JPG;*.jpeg;*.JPEG;*.webp;*.WEBP").
+				PromptForMultipleSelection()
+		},
+	})
 
 	services := []application.Service{
 		application.NewService(appService),
 		application.NewService(settingsService),
+		application.NewService(libraryService),
 		application.NewService(updates),
 	}
 	wailsApp = application.New(application.Options{
@@ -146,7 +167,8 @@ func run() int {
 		Logger:      log,
 		Services:    services,
 		Assets: application.AssetOptions{
-			Handler: application.AssetFileServerFS(assets),
+			Handler:    application.AssetFileServerFS(assets),
+			Middleware: app.LibraryAssets(library, log),
 		},
 		// Linux и Windows завершают приложение при закрытии последнего окна по умолчанию.
 		Mac: application.MacOptions{
@@ -176,16 +198,18 @@ func run() int {
 	// обход — внутри wailsx (D-040), здесь кода для этого нет.
 	windowFile := filepath.Join(dirs.Config, "window.json")
 	windowOptions := application.WebviewWindowOptions{
-		Title:     appinfo.Name,
-		Width:     windowWidth,
-		Height:    windowHeight,
-		MinWidth:  windowMinWidth,
-		MinHeight: windowMinHeight,
-		URL:       "/",
+		Title:          appinfo.Name,
+		Width:          windowWidth,
+		Height:         windowHeight,
+		MinWidth:       windowMinWidth,
+		MinHeight:      windowMinHeight,
+		URL:            "/",
+		EnableFileDrop: true,
 	}
 	wailsx.RestoreWindow(wailsApp, &windowOptions, windowFile)
 	window = wailsApp.Window.NewWithOptions(windowOptions)
 	wailsx.TrackWindow(window, windowFile)
+	app.ReceiveLibraryDrops(session, window, libraryService)
 
 	defer handleSignals(wailsApp, log)()
 

@@ -1,5 +1,9 @@
 [
   "app.open-log-folder-failed",
+  "library.image-invalid",
+  "library.import-failed",
+  "library.pick-failed",
+  "library.read-failed",
   "settings.broken",
   "settings.invalid-language",
   "settings.invalid-theme",

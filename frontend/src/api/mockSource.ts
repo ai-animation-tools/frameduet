@@ -1,6 +1,7 @@
 // DataSource на данных в памяти: интерфейс без Go — `yarn dev` в браузере и сценарии
-// Playwright. Сеть, файлы и ОС не трогаются; обновление «скачивается» по таймеру.
+// Playwright. Оригиналы принимаются через браузер, обновление имитируется таймером.
 import { AppError } from "./errors";
+import { createMockLibrary } from "./mockLibrary";
 import { Language, Theme, UpdateFormat, UpdateInstall, UpdateState } from "./source";
 import type { DataSource, Info, Settings, SettingsView, Unsubscribe, UpdateStatus } from "./source";
 
@@ -195,6 +196,9 @@ export function createMockSource(opts: MockOptions = {}): DataSource {
       console.warn("mock: отчёт об ошибке интерфейса", r);
     },
     openLogFolder: async () => {},
+
+    ...createMockLibrary(),
+    onLibraryImported: () => () => {},
 
     getSettings: async () => view(),
     saveSettings: async (s) => {

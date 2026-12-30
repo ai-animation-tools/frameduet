@@ -1,9 +1,11 @@
 // Один стор приложения (zustand vanilla). Источник данных передаётся в конструктор:
 // в окне — wailsSource, в браузере — mockSource, в тестах — fakeSource.
-// Состояние живёт в Go; стор держит последний известный снимок и шлёт изменения
-// через DataSource, а события Go обновляют снимок.
+// Стор держит снимки настроек и обновлений Go, а также открытый документ
+// редактора и адреса принятых оригиналов.
+import { DocumentEditor, documentFormatVersion, type ProjectDocument } from "../../editor/src";
 import { createStore, type StoreApi } from "zustand/vanilla";
 import {
+  AppError,
   Language,
   Theme,
   toAppError,
@@ -11,6 +13,8 @@ import {
   type DataSource,
   type FrontendError,
   type Info,
+  type ImportResult,
+  type LibraryItem,
   type Settings,
   type Unsubscribe,
   type UpdateStatus,
@@ -35,6 +39,11 @@ export interface AppState {
   settingsBroken: boolean;
   update: UpdateStatus | null;
   notice: ErrorNotice | null;
+  document: ProjectDocument;
+  library: ReadonlyMap<string, LibraryItem>;
+  importing: boolean;
+  pickImages(title: string, filter: string): Promise<void>;
+  dropImages?: (files: File[]) => Promise<void>;
 
   /** Загрузить всё и подписаться на события Go. */
   init(): Promise<void>;
@@ -72,6 +81,21 @@ export const defaultSettings: Settings = {
 export function createAppStore(source: DataSource): AppStore {
   let unsubscribe: Unsubscribe[] = [];
   let noticeId = 0;
+  let documentGeneration = 0;
+  let pendingImports = 0;
+  const emptyDocument = (): ProjectDocument => ({
+    formatVersion: documentFormatVersion,
+    originals: [],
+    fragments: [],
+    compositions: [],
+    collections: [],
+  });
+  let editor = new DocumentEditor(emptyDocument());
+
+  const unsubscribeAll = () => {
+    for (const off of unsubscribe) off();
+    unsubscribe = [];
+  };
 
   return createStore<AppState>()((set, get) => {
     const showError = (err: unknown) => {
@@ -109,6 +133,37 @@ export function createAppStore(source: DataSource): AppStore {
       }
     };
 
+    const acceptImport = ({ accepted, rejected }: ImportResult) => {
+      if (accepted.length > 0) {
+        const library = new Map(get().library);
+        for (const item of accepted) library.set(item.original.id, item);
+        editor.apply((current) => ({
+          ...current,
+          originals: [...current.originals, ...accepted.map((item) => item.original)],
+        }));
+        set({ library, document: editor.document });
+      }
+      const failure = rejected[0];
+      if (failure) showError(new AppError(failure.code, { name: failure.name }));
+    };
+
+    const importImages = async (action: () => Promise<ImportResult>) => {
+      const current = documentGeneration;
+      pendingImports += 1;
+      set({ importing: true });
+      try {
+        const result = await action();
+        if (current === documentGeneration) acceptImport(result);
+      } catch (error) {
+        if (current === documentGeneration) showError(error);
+      } finally {
+        if (current === documentGeneration) {
+          pendingImports -= 1;
+          set({ importing: pendingImports > 0 });
+        }
+      }
+    };
+
     const updateCall = async (fn: () => Promise<UpdateStatus>) => {
       try {
         applyStatus(await fn());
@@ -116,6 +171,8 @@ export function createAppStore(source: DataSource): AppStore {
         showError(err);
       }
     };
+
+    const dropImages = source.dropImages;
 
     return {
       ready: false,
@@ -125,11 +182,19 @@ export function createAppStore(source: DataSource): AppStore {
       settingsBroken: false,
       update: null,
       notice: null,
+      document: editor.document,
+      library: new Map(),
+      importing: false,
+      async pickImages(title, filter) {
+        if (!get().importing) await importImages(() => source.pickImages(title, filter));
+      },
+      dropImages: dropImages && ((files) => importImages(() => dropImages(files))),
 
       async init() {
-        get().dispose();
+        unsubscribeAll();
         unsubscribe = [
           source.onUpdateStatus(applyStatus),
+          source.onLibraryImported(acceptImport),
           source.onSettingsChanged((settings) => set({ settings })),
         ];
         const [info, view, update, crash] = await Promise.allSettled([
@@ -151,8 +216,12 @@ export function createAppStore(source: DataSource): AppStore {
       },
 
       dispose() {
-        for (const off of unsubscribe) off();
-        unsubscribe = [];
+        unsubscribeAll();
+        documentGeneration += 1;
+        pendingImports = 0;
+        source.releaseLibrary?.();
+        editor = new DocumentEditor(emptyDocument());
+        set({ library: new Map(), document: editor.document, importing: false });
       },
 
       setTheme: (theme) => {

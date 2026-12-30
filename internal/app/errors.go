@@ -14,6 +14,10 @@ const (
 	CodeSettingsNewerVersion = "settings.newer-version"
 	CodeSettingsWrite        = "settings.write-failed"
 	CodeOpenLogFolder        = "app.open-log-folder-failed"
+	CodeLibraryPick          = "library.pick-failed"
+	CodeLibraryImport        = "library.import-failed"
+	CodeLibraryImage         = "library.image-invalid"
+	CodeLibraryRead          = "library.read-failed"
 )
 
 // toError переводит ошибку ядра в *apperr.Error для фронтенда. Известные

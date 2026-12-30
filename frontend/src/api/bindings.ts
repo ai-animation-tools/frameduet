@@ -2,6 +2,7 @@
 // пакетов Go живут только здесь; остальной код берёт привязки через DataSource.
 export {
   AppService,
+  LibraryService,
   SettingsService,
 } from "../../bindings/github.com/ai-animation-tools/frameduet/internal/app";
 export type {
@@ -9,6 +10,8 @@ export type {
   Dirs,
   FrontendError,
   Info,
+  ImportResult,
+  LibraryItem,
   SettingsView,
 } from "../../bindings/github.com/ai-animation-tools/frameduet/internal/app";
 export type { Settings, UI } from "../../bindings/github.com/ai-animation-tools/frameduet/internal/settings";
@@ -23,5 +26,5 @@ export type {
   Status as UpdateStatus,
 } from "../../bindings/github.com/yarkovaleksei/go-desktop-kit/updater";
 // Модуль событий заодно регистрирует в рантайме создание данных событий.
-export { SettingsChanged, UpdateStatus as UpdateStatusEvent } from "../../bindings/events";
+export { LibraryImported, SettingsChanged, UpdateStatus as UpdateStatusEvent } from "../../bindings/events";
 export { Browser, Clipboard, Events } from "@wailsio/runtime";

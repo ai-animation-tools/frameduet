@@ -62,6 +62,14 @@ export const ru = {
   "crash.previous": "Прошлый сеанс, начатый {at}, завершился неожиданно.",
   "crash.previousUnknown": "Прошлый сеанс завершился неожиданно.",
 
+  "library.picker.title": "Добавить изображения",
+  "library.picker.filter": "Изображения PNG, JPEG и WebP",
+  "errors.library.image-invalid":
+    "«{name}» повреждён или имеет неподдерживаемый формат. Выберите PNG, JPEG или WebP.",
+  "errors.library.import-failed": "Не удалось скопировать «{name}» в рабочую библиотеку.",
+  "errors.library.pick-failed": "Не удалось открыть диалог выбора изображений.",
+  "errors.library.read-failed": "Изображение «{name}» недоступно.",
+
   "errors.unknown": "Неизвестная ошибка: {detail}",
   "errors.app.open-log-folder-failed": "Не удалось открыть папку журнала: {detail}",
   "errors.settings.broken": "Файл настроек повреждён: изменения не сохранятся, пока его не исправят",

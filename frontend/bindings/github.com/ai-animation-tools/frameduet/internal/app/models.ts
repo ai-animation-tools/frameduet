@@ -4,6 +4,9 @@
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
 import * as settings$0 from "../settings/models.js";
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
+import * as project$0 from "../../project/models.js";
 
 /**
  * Crash — прошлый сеанс завершился не штатно.
@@ -45,6 +48,22 @@ export interface FrontendError {
 }
 
 /**
+ * ImportFailure задаёт код локализации и исходное имя файла.
+ */
+export interface ImportFailure {
+    "code": string;
+    "name": string;
+}
+
+/**
+ * ImportResult перечисляет принятые оригиналы и файлы, которые не удалось принять.
+ */
+export interface ImportResult {
+    "accepted": LibraryItem[] | null;
+    "rejected": ImportFailure[] | null;
+}
+
+/**
  * Info — сведения о приложении для экрана «О программе» и диагностики.
  */
 export interface Info {
@@ -59,6 +78,16 @@ export interface Info {
     "os": string;
     "arch": string;
     "dirs": Dirs;
+}
+
+/**
+ * LibraryItem связывает оригинал документа с доступом к его рабочей копии.
+ */
+export interface LibraryItem {
+    "original": project$0.Original;
+    "url": string;
+    "mediaType": string;
+    "fingerprint": string;
 }
 
 /**

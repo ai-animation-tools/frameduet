@@ -60,6 +60,14 @@ export const en: Dictionary = {
   "crash.previous": "The previous session, started {at}, ended unexpectedly.",
   "crash.previousUnknown": "The previous session ended unexpectedly.",
 
+  "library.picker.title": "Add images",
+  "library.picker.filter": "PNG, JPEG and WebP images",
+  "errors.library.image-invalid":
+    "“{name}” is damaged or has an unsupported format. Choose a PNG, JPEG or WebP file.",
+  "errors.library.import-failed": "Could not copy “{name}” to the working library.",
+  "errors.library.pick-failed": "Could not open the image selection dialog.",
+  "errors.library.read-failed": "The image “{name}” is unavailable.",
+
   "errors.unknown": "Unknown error: {detail}",
   "errors.app.open-log-folder-failed": "Could not open the log folder: {detail}",
   "errors.settings.broken": "The settings file is damaged: changes will not be saved until it is fixed",

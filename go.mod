@@ -8,6 +8,7 @@ ignore ./frontend/node_modules
 require (
 	github.com/wailsapp/wails/v3 v3.0.0
 	github.com/yarkovaleksei/go-desktop-kit v0.1.2
+	golang.org/x/image v0.45.0
 )
 
 require (

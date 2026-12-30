@@ -2,7 +2,15 @@
 // в окне) и mockSource (данные в памяти для браузера и сценариев Playwright).
 // Каждый метод отклоняется только с AppError (см. errors.ts).
 import type { Unsubscribe } from "./events";
-import type { Crash, FrontendError, Info, Settings, SettingsView, UpdateStatus } from "./bindings";
+import type {
+  Crash,
+  FrontendError,
+  Info,
+  ImportResult as NativeImportResult,
+  Settings,
+  SettingsView,
+  UpdateStatus,
+} from "./bindings";
 
 export type { Unsubscribe } from "./events";
 export type {
@@ -11,12 +19,22 @@ export type {
   Failure,
   FrontendError,
   Info,
+  LibraryItem,
   Settings,
   SettingsView,
   UI,
   UpdateStatus,
 } from "./bindings";
 export { UpdateFormat, UpdateInstall, UpdateState } from "./bindings";
+
+/** Результат импорта после нормализации массивов на границе Wails. */
+export type ImportResult = {
+  [K in keyof NativeImportResult]: NonNullable<NativeImportResult[K]>;
+};
+
+export function importResult({ accepted, rejected }: NativeImportResult): ImportResult {
+  return { accepted: accepted ?? [], rejected: rejected ?? [] };
+}
 
 /** Значения настроек оформления; пустая строка — как в системе. Совпадают с internal/settings. */
 export const Theme = { System: "", Light: "light", Dark: "dark" } as const;
@@ -34,6 +52,14 @@ export interface DataSource {
   reportError(r: FrontendError): Promise<void>;
   /** Открыть каталог журнала в файловом менеджере. */
   openLogFolder(): Promise<void>;
+
+  /** Выбрать и принять оригиналы. При отмене оба списка результата пусты. */
+  pickImages(title: string, filter: string): Promise<ImportResult>;
+  /** Браузер принимает File, в нативном окне сброс обрабатывает Go. */
+  dropImages?(files: File[]): Promise<ImportResult>;
+  /** Освободить ресурсы документа, которыми владеет браузерный источник. */
+  releaseLibrary?(): void;
+  onLibraryImported(cb: (result: ImportResult) => void): Unsubscribe;
 
   /** Текущие настройки и признак испорченного файла. */
   getSettings(): Promise<SettingsView>;

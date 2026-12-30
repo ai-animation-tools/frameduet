@@ -7,6 +7,7 @@ import {
   type Crash,
   type DataSource,
   type Info,
+  type ImportResult,
   type Settings,
   type SettingsView,
   type UpdateStatus,
@@ -42,6 +43,7 @@ export function createFakeSource(
   let settings: Settings = structuredClone(init.settings ?? defaultSettings);
   const broken = init.broken ?? false;
   const update = new Set<(s: UpdateStatus) => void>();
+  const imported = new Set<(result: ImportResult) => void>();
   const changed = new Set<(s: Settings) => void>();
   const view = (): SettingsView => ({ settings: structuredClone(settings), broken });
   const sub =
@@ -59,6 +61,8 @@ export function createFakeSource(
     previousCrash: vi.fn(async (): Promise<Crash | null> => init.crash ?? null),
     reportError: vi.fn(async () => {}),
     openLogFolder: vi.fn(async () => {}),
+    pickImages: vi.fn<DataSource["pickImages"]>(async () => ({ accepted: [], rejected: [] })),
+    onLibraryImported: vi.fn(sub(imported)),
     getSettings: vi.fn(async () => view()),
     saveSettings: vi.fn(async (s: Settings) => {
       settings = structuredClone(s);
@@ -79,6 +83,7 @@ export function createFakeSource(
   return {
     /** Источник: методы — vi.fn, их можно переопределять в тесте. */
     source,
+    emitImported: (result: ImportResult) => imported.forEach((cb) => cb(result)),
     emitUpdate: (s: UpdateStatus) => update.forEach((cb) => cb(s)),
     emitSettings: (s: Settings) => changed.forEach((cb) => cb(s)),
   };

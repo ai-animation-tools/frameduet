@@ -11,6 +11,10 @@ import (
 // EventSettingsChanged сообщает о сохранении настроек.
 const EventSettingsChanged = "settings:changed"
 
+// EventLibraryImported сообщает о результате импорта перетащенных файлов.
+const EventLibraryImported = "library:imported"
+
 func init() {
+	application.RegisterEvent[ImportResult](EventLibraryImported)
 	application.RegisterEvent[settings.Settings](EventSettingsChanged)
 }
