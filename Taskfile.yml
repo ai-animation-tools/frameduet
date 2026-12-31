@@ -134,6 +134,11 @@ tasks:
     cmds:
       - yarn dev --port {{.VITE_PORT}}
 
+  check:editor:
+    summary: Собрать архив редактора и проверить в отдельном React-проекте в Chromium
+    cmds:
+      - python3 scripts/check-editor.py
+
   test:e2e:
     summary: Сквозные сценарии Playwright на моках (Chromium); браузер — yarn playwright install chromium --no-shell
     dir: frontend

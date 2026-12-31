@@ -73,7 +73,7 @@
 | --- | --- |
 | [`scripts/icon`](../scripts/icon) | Icon рисует шаблонную иконку приложения: белое окно на цветной плашке. |
 
-Ещё: [`Taskfile.yml`](../Taskfile.yml), [`build`](../build), [`scripts/smoke-desktop.sh`](../scripts/smoke-desktop.sh), [`scripts/smoke-package.py`](../scripts/smoke-package.py), [`.github/workflows/check.yml`](../.github/workflows/check.yml), [`.github/workflows/release.yml`](../.github/workflows/release.yml), [`.github/workflows/package-smoke.yml`](../.github/workflows/package-smoke.yml).
+Ещё: [`Taskfile.yml`](../Taskfile.yml), [`build`](../build), [`scripts/smoke-desktop.sh`](../scripts/smoke-desktop.sh), [`scripts/smoke-package.py`](../scripts/smoke-package.py), [`scripts/check-editor.py`](../scripts/check-editor.py), [`.github/workflows/npm-publish.yml`](../.github/workflows/npm-publish.yml), [`.github/workflows/check.yml`](../.github/workflows/check.yml), [`.github/workflows/release.yml`](../.github/workflows/release.yml), [`.github/workflows/package-smoke.yml`](../.github/workflows/package-smoke.yml).
 
 ## Проверки репозитория
 

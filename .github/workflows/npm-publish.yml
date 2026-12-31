@@ -1,0 +1,154 @@
+name: npm-publish
+run-name: "Редактор npm · ${{ inputs.mode }}"
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "check — проверить, stage — отправить на утверждение, verify — сверить после публикации"
+        type: choice
+        required: true
+        default: check
+        options: [check, stage, verify]
+      stage_run_id:
+        description: "Только для verify — номер запуска stage из адреса GitHub Actions"
+        type: string
+
+permissions:
+  contents: read
+  actions: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  prepare:
+    if: github.ref == 'refs/heads/main' && (inputs.mode == 'check' || inputs.mode == 'stage')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    outputs:
+      version: ${{ steps.package.outputs.version }}
+      artifact: ${{ steps.upload.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Проверить версию и результат check на этом коммите
+        id: package
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MODE: ${{ inputs.mode }}
+        run: |
+          version=$(jq -er 'select(.name == "@frameduet/editor") | .version' frontend/editor/package.json)
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Ожидается версия X.Y.Z"; exit 1; }
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if [[ "$MODE" == stage ]]; then
+            gh api "repos/$GITHUB_REPOSITORY/actions/workflows/check.yml/runs?branch=main&head_sha=$GITHUB_SHA&exclude_pull_requests=true" |
+              jq -e --arg repo "$GITHUB_REPOSITORY" '
+                [.workflow_runs[] | select(.head_repository.full_name == $repo and
+                  (.event == "push" or .event == "workflow_dispatch"))][0].conclusion == "success"
+              ' || { echo "Нужен успешный check на этом коммите main"; exit 1; }
+            curl -fsS 'https://registry.npmjs.org/@frameduet%2feditor' |
+              jq -e --arg v "$version" '.versions | type == "object" and (has($v) | not)' ||
+              { echo "Версия $version уже опубликована или реестр недоступен"; exit 1; }
+          fi
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Инструменты сборки
+        env:
+          CGO_ENABLED: 0
+        run: |
+          corepack enable
+          version=$(go list -m -f '{{.Version}}' github.com/wailsapp/wails/v3)
+          go install "github.com/wailsapp/wails/v3/cmd/wails3@$version"
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+      - run: wails3 task deps
+      - name: Chromium
+        working-directory: frontend
+        run: yarn playwright install --with-deps --no-shell chromium
+      - name: Собрать архив и проверить во внешнем приложении
+        run: wails3 task check:editor
+      - uses: actions/upload-artifact@v7
+        id: upload
+        with:
+          name: editor-${{ inputs.mode }}
+          path: bin/npm/frameduet-editor.tgz
+          if-no-files-found: error
+          retention-days: 30
+
+  stage:
+    if: inputs.mode == 'stage' && github.ref == 'refs/heads/main'
+    needs: prepare
+    environment: npm
+    permissions:
+      contents: read
+      id-token: write
+    concurrency: npm-editor-stage
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      # Без checkout и установки зависимостей в задании с правом OIDC.
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - uses: actions/download-artifact@v8
+        with:
+          artifact-ids: ${{ needs.prepare.outputs.artifact }}
+          merge-multiple: true
+      - name: Отправить проверенный архив на утверждение в npm
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          npm stage publish ./frameduet-editor.tgz --access public --ignore-scripts --registry=https://registry.npmjs.org/ --loglevel=error
+          {
+            echo "Передан на утверждение @frameduet/editor@$VERSION."
+            echo "Проверьте версию в Staged Packages на npmjs.com и подтвердите её с 2FA."
+            echo "После публикации запустите verify с номером $GITHUB_RUN_ID."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  verify:
+    if: inputs.mode == 'verify' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Проверить источник архива
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ inputs.stage_run_id }}
+        run: |
+          [[ "$RUN_ID" =~ ^[0-9]+$ ]] || { echo "Укажите номер запуска stage"; exit 1; }
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID" |
+            jq -e '.path == ".github/workflows/npm-publish.yml" and .event == "workflow_dispatch"
+              and .head_branch == "main" and .conclusion == "success"'
+      - uses: actions/download-artifact@v8
+        with:
+          name: editor-stage
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.stage_run_id }}
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Установить из публичного реестра и сравнить с отправленным архивом
+        run: |
+          version=$(tar -xOf frameduet-editor.tgz package/package.json | jq -er 'select(.name == "@frameduet/editor") | .version')
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          export npm_config_registry=https://registry.npmjs.org/ npm_config_cache="$RUNNER_TEMP/registry-cache"
+          # Страница версии может появиться раньше самого архива.
+          url="${npm_config_registry}@frameduet/editor/-/editor-$version.tgz"
+          curl --retry 30 --retry-delay 30 --retry-max-time 900 --retry-all-errors -fsS "$url" -o public.tgz
+          cmp frameduet-editor.tgz public.tgz
+          npm install --ignore-scripts --no-fund --no-audit --save-exact "@frameduet/editor@$version"
+          mkdir expected
+          tar -xzf frameduet-editor.tgz -C expected
+          diff -qr expected/package node_modules/@frameduet/editor
+          node --input-type=module -e 'import { Editor, Workspace, DocumentEditor } from "@frameduet/editor"'
+          echo "Установка @frameduet/editor@$version прошла. Архив и все файлы совпали." >> "$GITHUB_STEP_SUMMARY"

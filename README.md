@@ -50,6 +50,7 @@ wails3 task dev
 | `wails3 task check` | Всё перед коммитом: зависимости, тесты, типы, линтеры, документы |
 | `wails3 task test`, `wails3 task test:go`, `wails3 task test:frontend` | Тесты Go и фронтенда |
 | `wails3 task test:e2e` | Сквозные сценарии Playwright на моках |
+| `wails3 task check:editor` | [Собрать и проверить npm-пакет](docs/ci.md#npm-publish) в отдельном React-проекте |
 | `wails3 task lint`, `wails3 task typecheck`, `wails3 task fmt` | Линтеры, проверка типов, форматирование |
 | `wails3 task check:race` | Тесты ядра под детектором гонок |
 | `wails3 task bindings`, `wails3 task check:bindings` | Перегенерировать привязки TypeScript; проверить, что они не отстали |

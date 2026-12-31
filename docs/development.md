@@ -58,15 +58,7 @@ yarn workspace @frameduet/editor pack --out /tmp/frameduet-editor.tgz
 
 Для пробы скопируйте tarball рядом с frontend-проектом потребителя и задайте `"@frameduet/editor": "file:../frameduet-editor.tgz"` в его `package.json`. Установите зависимости, сохраните lock-файл и повторите сборку с `yarn install --immutable`. После публикации закрепите точную версию из npm и повторите проверку с новым lock-файлом. Пакет содержит ES-модули и декларации TypeScript. React 19 предоставляет оболочка через `peerDependencies`.
 
-Для подготовки к публикации собирайте архив в чистой копии репозитория. TypeScript оставляет в каталоге сборки файлы удалённых модулей. Сверьте [лицензию пакета](../frontend/editor/LICENSE) с [лицензией проекта](../LICENSE) и проверьте состав из каталога frontend.
-
-```sh
-cmp ../LICENSE editor/LICENSE
-tar -tzf /tmp/frameduet-editor.tgz
-npm pack --dry-run --ignore-scripts /tmp/frameduet-editor.tgz
-```
-
-В архиве нужны манифест, оба README, лицензия и только JS и декларации в dist. Проверьте [пример установки](../frontend/editor/README.md) и [рабочее пространство](#проверка-рабочего-пространства-из-tarball) именно из этого архива. Для первой публичной публикации укажите `--access public` и передайте npm проверенный архив. Публикация требует отдельного поручения.
+Для выпуска используйте [npm-publish](ci.md#npm-publish). Сборка для проверки в отдельной оболочке описана [ниже](#проверка-рабочего-пространства-из-tarball).
 
 ### Локальная разработка в двух проектах
 
@@ -105,55 +97,11 @@ GOWORK=off go test ./...
 yarn test:e2e e2e/embed.spec.ts
 ```
 
-Для отдельной оболочки из корня FrameDuet соберите пакет и перенесите в новый проект только [HTML-страницу](../frontend/editor/test/workspace.html), [адаптер](../frontend/editor/test/workspace.tsx) и архив пакета. В адаптере замените путь к исходнику именем установленного пакета.
+Для внешней оболочки из корня FrameDuet выполните `wails3 task deps`, затем `wails3 task check:editor`. Нужны Python 3 и Chromium для Playwright. [Скрипт проверки](../scripts/check-editor.py) собирает редактор, сверяет содержимое архива с исходными модулями, манифестом и лицензией проекта. Если остались файлы удалённых модулей, повторите сборку в чистой копии.
 
-```sh
-frameduet_frontend="$PWD/frontend"
-consumer=$(mktemp -d)
-cd "$frameduet_frontend"
-yarn install --immutable
-yarn build:editor
-yarn workspace @frameduet/editor pack --out "$consumer/frameduet-editor.tgz"
-mkdir -p "$consumer/editor/test"
-cp editor/test/workspace.html "$consumer/editor/test/"
-sed 's|"../src/index.js"|"@frameduet/editor"|' editor/test/workspace.tsx > "$consumer/editor/test/workspace.tsx"
-cp .yarnrc.yml "$consumer/"
-cd "$consumer"
-cat > package.json <<'JSON'
-{
-  "name": "editor-consumer",
-  "private": true,
-  "type": "module",
-  "packageManager": "yarn@4.18.1"
-}
-JSON
-yarn add -E @frameduet/editor@file:./frameduet-editor.tgz react@19.3.1 react-dom@19.3.1 \
-  @mui/material@7.3.11 @emotion/react@11.14.0 @emotion/styled@11.14.1
-yarn add -DE vite@7.3.7 @vitejs/plugin-react@5.2.0 typescript@5.9.3 \
-  @types/react@19.3.0 @types/react-dom@19.3.0
-cat > vite.config.ts <<'TS'
-import react from "@vitejs/plugin-react";
-import { defineConfig } from "vite";
+Во временный проект копируются [страница](../frontend/editor/test/workspace.html) и [адаптер](../frontend/editor/test/workspace.tsx). Вместо относительного импорта адаптер использует установленный пакет. Зависимости основного проекта закреплены в yarn.lock. У отдельного потребителя свой временный lock-файл, точные версии прямых зависимостей и отключённые сценарии установки.
 
-export default defineConfig({
-  plugins: [react()],
-  build: { rollupOptions: { input: "editor/test/workspace.html" } },
-});
-TS
-yarn install --immutable
-yarn exec tsc --noEmit --strict --skipLibCheck --target ES2022 --module ESNext \
-  --moduleResolution bundler --jsx react-jsx editor/test/workspace.tsx
-yarn vite build
-yarn vite preview --host 127.0.0.1 --port 9350 --strictPort
-```
-
-В другом терминале запустите сценарий из `frontend` FrameDuet.
-
-```sh
-E2E_EXTERNAL_PORT=9350 yarn test:e2e e2e/embed.spec.ts
-```
-
-Укажите порт прослушивания Vite Preview. При заданном `E2E_EXTERNAL_PORT` Playwright обращается к внешней странице и при остановке стенда завершится ошибкой соединения. Для сохранения результатов двух прогонов задайте разные каталоги через `--output`. В каждом варианте тест пишет `Workspace.png`, `Workspace-2.png`, `marks-01.png` и `marks-02.png`.
+После проверки типов и сборки Vite локальный сервер на свободном порту отдаёт только собранную страницу и ресурсы. Через `E2E_EXTERNAL_PORT` сценарий встраивания обращается к этому серверу. После успешной проверки архив сохраняется в bin/npm/frameduet-editor.tgz. Задача ничего не отправляет в npm.
 
 Проверены Chromium и React 19.3.1 в обеих оболочках. Основная сборка использует MUI 9.5.0, Vite 8.3.6 и TypeScript 6.0.3. Внешняя сборка использует MUI 7.3.11, Vite 7.3.7 и TypeScript 5.9.3 и берёт редактор из `dist/index.js` установленного пакета без `resolve.alias`. В её вариантах на обоих языках и в обеих темах результаты совпадают с основной оболочкой.
 

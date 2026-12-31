@@ -77,6 +77,7 @@ wails3 task check           # всё перед коммитом: зависим
 wails3 task test:go         # тесты Go (адресно: go test ./internal/<пакет>)
 wails3 task test:frontend   # Vitest (адресно: yarn test <файл> в frontend/)
 wails3 task test:e2e        # сквозные сценарии Playwright на моках
+wails3 task check:editor    # архив npm в отдельном React-проекте, без отправки в реестр
 wails3 task fmt             # отформатировать Go и фронтенд
 wails3 task bindings        # перегенерировать frontend/bindings после изменения сервисов и событий
 wails3 task check:bindings  # закоммиченные привязки не отстали от Go (после коммита, в CI)

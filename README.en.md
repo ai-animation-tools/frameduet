@@ -50,6 +50,7 @@ wails3 task dev
 | `wails3 task check` | Everything before a commit: dependencies, tests, types, linters, docs |
 | `wails3 task test`, `wails3 task test:go`, `wails3 task test:frontend` | Go and frontend tests |
 | `wails3 task test:e2e` | Playwright end-to-end scenarios on mocks |
+| `wails3 task check:editor` | [Build and test the npm package](docs/ci.md#npm-publish) in a separate React project |
 | `wails3 task lint`, `wails3 task typecheck`, `wails3 task fmt` | Linters, type checking, formatting |
 | `wails3 task check:race` | Core tests under the race detector |
 | `wails3 task bindings`, `wails3 task check:bindings` | Regenerate TypeScript bindings; check that they are up to date |
