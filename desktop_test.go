@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"path/filepath"
 	"testing"
 
@@ -48,5 +49,22 @@ func TestProjectFolderStart(t *testing.T) {
 		if got := projectFolderStart(appdirs.Env{GOOS: tt.system, Home: home}, tt.path); got != tt.want {
 			t.Errorf("%s, проект %q: начальная папка %q, ожидается %q", tt.system, tt.path, got, tt.want)
 		}
+	}
+}
+
+func TestDialogResult(t *testing.T) {
+	cancel := errors.New("cancelled by user")
+	if path, err := dialogResult("", cancel); path != "" || err != nil {
+		t.Fatalf("отмена выбора папки: %q, %v", path, err)
+	}
+	if paths, err := dialogResult([]string(nil), cancel); len(paths) != 0 || err != nil {
+		t.Fatalf("отмена импорта: %q, %v", paths, err)
+	}
+	if path, err := dialogResult("лист.png", nil); path != "лист.png" || err != nil {
+		t.Fatalf("выбор файла: %q, %v", path, err)
+	}
+	failure := errors.New("cannot open dialog")
+	if _, err := dialogResult("", failure); err != failure {
+		t.Fatalf("потеряна ошибка диалога: %v", err)
 	}
 }

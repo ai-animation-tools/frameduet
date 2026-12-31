@@ -160,11 +160,11 @@ func run() int {
 	libraryService := app.NewLibraryService(app.LibraryOptions{
 		Library: library, Log: log,
 		Pick: func(title, filter string) ([]string, error) {
-			return wailsApp.Dialog.OpenFile().
+			return dialogResult(wailsApp.Dialog.OpenFile().
 				AttachToWindow(window).
 				SetTitle(title).
 				AddFilter(filter, "*.png;*.PNG;*.jpg;*.JPG;*.jpeg;*.JPEG;*.webp;*.WEBP").
-				PromptForMultipleSelection()
+				PromptForMultipleSelection())
 		},
 	})
 
@@ -183,10 +183,10 @@ func run() int {
 			dialog.SetOptions(&application.SaveFileDialogOptions{
 				Title: title, Filename: filename, Window: window, CanCreateDirectories: true,
 			})
-			return dialog.AddFilter("PNG", "*.png;*.PNG").PromptForSingleSelection()
+			return dialogResult(dialog.AddFilter("PNG", "*.png;*.PNG").PromptForSingleSelection())
 		},
 		PickDirectory: func(title string) (string, error) {
-			return directoryDialog(title).PromptForSingleSelection()
+			return dialogResult(directoryDialog(title).PromptForSingleSelection())
 		},
 		ConfirmReplace: func(ctx context.Context, labels app.PNGExportLabels, conflicts []string) bool {
 			choice := make(chan bool, 1)
@@ -211,14 +211,14 @@ func run() int {
 		Session: projects,
 		Log:     log,
 		PickProject: func(title, filter string) (string, error) {
-			return wailsApp.Dialog.OpenFile().
+			return dialogResult(wailsApp.Dialog.OpenFile().
 				AttachToWindow(window).
 				SetTitle(title).
 				AddFilter(filter, "*.frameduet;*.FRAMEDUET").
-				PromptForSingleSelection()
+				PromptForSingleSelection())
 		},
 		PickDirectory: func(title string) (string, error) {
-			return directoryDialog(title).SetDirectory(projectFolderStart(env, projects.Path())).PromptForSingleSelection()
+			return dialogResult(directoryDialog(title).SetDirectory(projectFolderStart(env, projects.Path())).PromptForSingleSelection())
 		},
 		FinishClose: func() {
 			closeApproved.Store(true)
@@ -239,6 +239,9 @@ func run() int {
 	// Kit задаёт ключ экземпляра по каталогу настроек. Сохраняем также
 	// WorkingDir второго запуска для разрешения его относительного пути.
 	singleInstance := wailsx.SingleInstance(appinfo.ProductID, dirs.Config, nil)
+	if !slices.Contains(os.Args, wailsx.HiddenFlag) {
+		allowInstanceFocus(singleInstance.UniqueID)
+	}
 	singleInstance.OnSecondInstanceLaunch = func(data application.SecondInstanceData) {
 		if slices.Contains(data.Args, wailsx.HiddenFlag) {
 			return

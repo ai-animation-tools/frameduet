@@ -62,3 +62,15 @@ func projectFolderStart(env appdirs.Env, path string) string {
 	// У каждой версии своя папка. Предлагаем создать новую рядом с ней.
 	return filepath.Dir(filepath.Dir(path))
 }
+
+// dialogResult приводит отмену к пустому выбору, как ожидают сервисы.
+// В Wails 3.0.0 Windows возвращает cfd.ErrorCancelled из internal-пакета.
+// Снаружи доступен только точный текст этой ошибки. При обновлении Wails
+// нужно перепроверить отмену в системных диалогах выбора и сохранения.
+func dialogResult[T string | []string](value T, err error) (T, error) {
+	if err != nil && err.Error() == "cancelled by user" {
+		var empty T
+		return empty, nil
+	}
+	return value, err
+}
