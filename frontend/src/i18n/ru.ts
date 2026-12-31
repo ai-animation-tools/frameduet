@@ -14,6 +14,7 @@ export const ru = {
   "nav.label": "Разделы",
 
   "settings.title": "Настройки",
+  "settings.hints": "Подсказки редактора",
   "settings.appearance": "Оформление",
   "settings.language": "Язык",
   "settings.language.system": "Как в системе",

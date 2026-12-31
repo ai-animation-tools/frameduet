@@ -12,7 +12,7 @@ const setup = async (init?: Parameters<typeof createFakeSource>[0]) => {
 
 describe("загрузка", () => {
   it("читает сведения, настройки и статус обновления", async () => {
-    const settings = { ui: { theme: "dark", language: "ru" } };
+    const settings = { ui: { theme: "dark", language: "ru", hideHints: false } };
     const { s } = await setup({ settings });
     expect(s().ready).toBe(true);
     expect(s().info).toEqual(fakeInfo);
@@ -45,14 +45,14 @@ describe("настройки", () => {
     await s().setTheme("dark");
     expect(source.saveSettings).toHaveBeenLastCalledWith({
       ...defaultSettings,
-      ui: { theme: "dark", language: "" },
+      ui: { theme: "dark", language: "", hideHints: false },
     });
     await s().setLanguage("en");
     expect(source.saveSettings).toHaveBeenLastCalledWith({
       ...defaultSettings,
-      ui: { theme: "dark", language: "en" },
+      ui: { theme: "dark", language: "en", hideHints: false },
     });
-    expect(s().settings.ui).toEqual({ theme: "dark", language: "en" });
+    expect(s().settings.ui).toEqual({ theme: "dark", language: "en", hideHints: false });
   });
 
   it("ошибка сохранения откатывает значение и попадает в уведомление кодом", async () => {
@@ -79,7 +79,7 @@ describe("настройки", () => {
 describe("события Go", () => {
   it("событие сохранения настроек обновляет состояние", async () => {
     const { s, emitSettings } = await setup();
-    emitSettings({ ...defaultSettings, ui: { theme: "", language: "en" } });
+    emitSettings({ ...defaultSettings, ui: { theme: "", language: "en", hideHints: false } });
     expect(s().settings.ui.language).toBe("en");
   });
 
@@ -106,7 +106,7 @@ describe("события Go", () => {
   it("dispose отписывает от событий", async () => {
     const { s, emitSettings } = await setup();
     s().dispose();
-    emitSettings({ ui: { theme: "dark", language: "en" } });
+    emitSettings({ ui: { theme: "dark", language: "en", hideHints: false } });
     expect(s().settings).toEqual(defaultSettings);
   });
 });

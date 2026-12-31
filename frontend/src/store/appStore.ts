@@ -91,6 +91,7 @@ export interface AppState {
 
   setTheme(theme: string): Promise<void>;
   setLanguage(language: string): Promise<void>;
+  setHideHints(hideHints: boolean): Promise<void>;
 
   checkUpdate(): Promise<void>;
   downloadUpdate(): Promise<void>;
@@ -113,7 +114,7 @@ export type AppStore = StoreApi<AppState>;
 
 /** Настройки до загрузки и при испорченном файле — как умолчания Go. */
 export const defaultSettings: Settings = {
-  ui: { theme: Theme.System, language: Language.System },
+  ui: { theme: Theme.System, language: Language.System, hideHints: false },
 };
 
 /** Создаёт стор поверх источника данных. */
@@ -458,6 +459,11 @@ export function createAppStore(source: DataSource): AppStore {
       setLanguage: (language) => {
         const s = get().settings;
         return saveSettings({ ...s, ui: { ...s.ui, language } });
+      },
+
+      setHideHints: (hideHints) => {
+        const s = get().settings;
+        return saveSettings({ ...s, ui: { ...s.ui, hideHints } });
       },
 
       checkUpdate: () => updateCall(() => source.checkUpdate()),

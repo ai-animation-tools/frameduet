@@ -38,7 +38,7 @@ describe("язык и тема", () => {
     expect(screen.getByRole("tab", { name: "Editor" })).toBeInTheDocument();
     expect(document.documentElement.lang).toBe("en");
     expect(source.saveSettings).toHaveBeenLastCalledWith(
-      expect.objectContaining({ ui: { theme: "", language: "en" } }),
+      expect.objectContaining({ ui: { theme: "", language: "en", hideHints: false } }),
     );
   });
 
@@ -48,14 +48,14 @@ describe("язык и тема", () => {
     await userEvent.click(screen.getByRole("button", { name: "Тёмная" }));
     expect(screen.getByRole("button", { name: "Тёмная" })).toHaveAttribute("aria-pressed", "true");
     expect(source.saveSettings).toHaveBeenLastCalledWith(
-      expect.objectContaining({ ui: { theme: "dark", language: "ru" } }),
+      expect.objectContaining({ ui: { theme: "dark", language: "ru", hideHints: false } }),
     );
     await waitFor(() => expect(getComputedStyle(document.body).backgroundColor).not.toBe(before));
   });
 
   it("событие сохранения настроек меняет язык сразу", async () => {
     const { emitSettings } = await renderApp(undefined, "/settings");
-    act(() => emitSettings({ ...ruSettings, ui: { theme: "", language: "en" } }));
+    act(() => emitSettings({ ...ruSettings, ui: { theme: "", language: "en", hideHints: false } }));
     await waitFor(() => expect(heading()).toHaveTextContent("Settings"));
   });
 });

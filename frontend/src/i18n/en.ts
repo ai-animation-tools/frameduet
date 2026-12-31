@@ -11,6 +11,7 @@ export const en: Dictionary = {
   "nav.label": "Sections",
 
   "settings.title": "Settings",
+  "settings.hints": "Editor tips",
   "settings.appearance": "Appearance",
   "settings.language": "Language",
   "settings.language.system": "System default",

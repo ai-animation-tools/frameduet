@@ -167,6 +167,7 @@ func TestOpenSettingsWithRemovedFields(t *testing.T) {
 	}
 
 	want.UI.Theme = ThemeLight
+	want.UI.HideHints = true
 	if err := st.Save(want); err != nil {
 		t.Fatal(err)
 	}

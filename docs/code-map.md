@@ -57,7 +57,7 @@
 
 ## Документ и редактор для внешних оболочек
 
-Документы: [docs/document.md](document.md), [docs/desktop.md#проекты-и-восстановление](desktop.md#проекты-и-восстановление), [docs/development.md#подключение-редактора](development.md#подключение-редактора).
+Документы: [docs/document.md](document.md), [docs/desktop.md#проекты-и-восстановление](desktop.md#проекты-и-восстановление), [docs/desktop.md#справка-и-подсказки](desktop.md#справка-и-подсказки), [docs/development.md#подключение-редактора](development.md#подключение-редактора).
 
 | Пакет | Назначение |
 | --- | --- |

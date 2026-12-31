@@ -5,6 +5,7 @@ import { useTheme } from "@mui/material/styles";
 import { Workspace } from "../../../editor/src";
 import { AppError } from "../../api";
 import { WorkspaceShellMenus } from "../../app/Shell";
+import { useOpenProjectCommand } from "../../components/ProjectCommands";
 import { errorText, useI18n } from "../../i18n";
 import { useApp } from "../../store/context";
 import { useLang } from "../../store/selectors";
@@ -18,6 +19,8 @@ export function HomePage() {
   const { t } = useI18n();
   const { app: theme } = useTheme();
   const active = pathname === "/";
+  const openProject = useOpenProjectCommand();
+  const showHints = useApp((s) => !s.settings.ui.hideHints);
   const generation = useApp((s) => s.documentGeneration);
   const blocked = useApp((s) => !s.ready || s.projectBusy || s.recoveryAvailable || s.projectPrompt !== null);
   const document = useApp((s) => s.document);
@@ -58,6 +61,9 @@ export function HomePage() {
           key={generation}
           active={active && !blocked}
           menuBar={WorkspaceShellMenus}
+          openProject={openProject}
+          showHints={showHints}
+          desktopHelp
           document={document}
           language={language}
           theme={theme}

@@ -4,11 +4,15 @@ import { describe, expect, it } from "vitest";
 import { renderApp, ruSettings } from "../../test/render";
 
 describe("SettingsPage", () => {
-  it("доступны язык и тема", async () => {
-    await renderApp(undefined, "/settings");
+  it("доступны язык, тема и подсказки", async () => {
+    const { source } = await renderApp(undefined, "/settings");
     expect(screen.getByRole("group", { name: "Язык" })).toBeVisible();
     expect(screen.getByRole("group", { name: "Тема" })).toBeVisible();
-    expect(screen.queryByRole("switch")).not.toBeInTheDocument();
+    const hints = screen.getByRole("switch", { name: "Подсказки редактора" });
+    expect(hints).toBeChecked();
+    await userEvent.click(hints);
+    expect(hints).not.toBeChecked();
+    expect(source.saveSettings).toHaveBeenLastCalledWith({ ui: { ...ruSettings.ui, hideHints: true } });
   });
 
   it("испорченный файл настроек — предупреждение", async () => {

@@ -12,6 +12,12 @@ const labels = {
     editor: "Editor",
     canvas: "Editor canvas",
     add: "Add images",
+    start: "Assemble a sheet",
+    openProject: "Open project",
+    help: "Help",
+    quickStart: "Get started",
+    autoLayout: "Auto layout",
+    template: "Layout template",
     newSheet: "New sheet",
     sheetName: "Sheet name",
     create: "Create sheet",
@@ -43,6 +49,12 @@ const labels = {
     editor: "Редактор",
     canvas: "Полотно редактора",
     add: "Добавить изображения",
+    start: "Собрать лист",
+    openProject: "Открыть проект",
+    help: "Справка",
+    quickStart: "С чего начать",
+    autoLayout: "Автораскладка",
+    template: "Шаблон раскладки",
     newSheet: "Новый лист",
     sheetName: "Название листа",
     create: "Создать лист",
@@ -134,8 +146,20 @@ for (const language of ["ru", "en"] as const) {
       };
 
       const buffer = await marksPNG(page);
+      const help = page.getByRole("dialog", { name: t.help, exact: true });
+      if (external) {
+        await expect(button(t.openProject)).toHaveCount(0);
+        await button(t.start).focus();
+        await page.keyboard.press("F1");
+        await expect(help.getByRole("heading", { name: t.quickStart, exact: true })).toBeVisible();
+        await page.screenshot({ path: testInfo.outputPath("Help.png") });
+        await help.getByRole("button", { name: t.autoLayout, exact: true }).click();
+        await expect(help.getByRole("article")).not.toContainText(t.template);
+        await page.keyboard.press("Escape");
+        await expect(button(t.start)).toBeFocused();
+      }
       const choose = page.waitForEvent("filechooser");
-      await button(t.add).click();
+      await button(external ? t.start : t.add).click();
       await (await choose).setFiles({ name: sourceName, mimeType: "image/png", buffer });
       await expect(button(sourceName)).toBeVisible();
       await command(page, t.newSheet);
@@ -199,6 +223,8 @@ for (const language of ["ru", "en"] as const) {
         await expect(input).toHaveValue("");
         await host.getByRole("button", { name: t.hide }).click();
         await expect(viewport).toBeHidden();
+        await page.keyboard.press("F1");
+        await expect(help).toBeHidden();
         await page.keyboard.press("Control+z");
         await host.getByRole("button", { name: t.show }).click();
       } else {

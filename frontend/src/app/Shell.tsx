@@ -57,10 +57,12 @@ function ErrorNotice() {
 
 function WorkspaceMenu({ label, commands }: { label: string; commands: readonly Command[] }) {
   const [anchor, setAnchor] = useState<HTMLButtonElement | null>(null);
+  const button = useRef<HTMLButtonElement>(null);
   const pending = useRef<(() => void) | undefined>(undefined);
   return (
     <>
       <Button
+        ref={button}
         size="small"
         color="inherit"
         aria-haspopup="menu"
@@ -79,7 +81,10 @@ function WorkspaceMenu({ label, commands }: { label: string; commands: readonly 
             onExited: () => {
               const run = pending.current;
               pending.current = undefined;
-              run?.();
+              if (run) {
+                button.current?.focus();
+                run();
+              }
             },
           },
         }}

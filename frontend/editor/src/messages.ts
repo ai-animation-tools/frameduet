@@ -224,6 +224,85 @@ const ru = {
   cancelCrop: "Отменить кадрирование",
   snap: "Привязка",
   help: "Справка",
+  quickStart: "С чего начать",
+  startAssembly: "Собрать лист",
+  startAssemblyDetail: "Объедините несколько фотографий в один PNG.",
+  startSlice: "Разделить изображение",
+  startSliceDetail: "Вырежьте из одного изображения несколько фрагментов.",
+  startProjectDetail: "Продолжите работу с сохранёнными листами и материалами.",
+  hintImported: "Выберите материал в библиотеке и нажмите «Добавить на лист».",
+  hintArrange: "Чтобы собрать несколько фото на одном листе, нажмите «Автораскладка» в свойствах.",
+  hintBlank: "Потяните за маркер, чтобы изменить размер рамки.",
+  hintSelectedFrame: "Тяните рамку или её маркер. Двойной щелчок по фото открывает кадрирование.",
+  hintEmptyFrame: "Перетащите материал из библиотеки в выбранную рамку.",
+  hintCrop: "Передвиньте фото и измените масштаб. Enter применяет вырез, Escape отменяет.",
+  hintDraw: "Проведите указателем между двумя углами новой области.",
+  hintMarkup: "Нажмите «Нарисовать область» или задайте сетку в свойствах.",
+  hintRegions: "Выберите область щелчком. Shift добавляет ещё одну к выделению.",
+  helpTopics: "Разделы справки",
+  helpAssembly: "Сборка листа",
+  helpSlice: "Разделение изображения",
+  helpFrames: "Рамки и кадрирование",
+  helpLayouts: "Шаблоны и автораскладка",
+  helpProject: "Сохранение и восстановление",
+  helpExport: "Экспорт",
+  helpSettings: "Настройки редактора",
+  helpStartImport:
+    "В пустом проекте выберите «Собрать лист» для нескольких фото или «Разделить изображение» для готового листа. Укажите файлы. Позже их можно добавить кнопкой «Добавить изображения» в библиотеке.",
+  helpStartHost:
+    "Выберите материал в библиотеке, чтобы добавить его на лист или открыть в режиме «Разделить».",
+  helpStartBlank: "Чтобы начать с пустого полотна, в режиме «Собрать» нажмите «Новый лист» и введите имя.",
+  helpStartProject:
+    "Чтобы продолжить сохранённую работу, выберите «Открыть проект» и укажите файл .frameduet.",
+  helpAssemblyPlace:
+    "В режиме «Собрать» выберите фото в библиотеке и нажмите «Добавить на лист». Для первого фото редактор создаст лист с рамкой.",
+  helpAssemblyArrange:
+    "Для нескольких фото откройте «Автораскладку» и отметьте материалы. Нажмите «Разместить материалы». Если на листе уже есть рамки, кнопка называется «Разместить на новом листе».",
+  helpAssemblyMove:
+    "Выберите рамку и потяните за её маркер. Общая граница меняет размеры соседних рамок вместе.",
+  helpAssemblyExport:
+    "Нажмите «Экспорт PNG» в верхней панели. В PNG попадёт полотно с его размерами и фоном.",
+  helpSliceGrid:
+    "Выберите оригинал в библиотеке и включите «Разделить». Укажите «Столбцы», «Строки», поля и промежуток в свойствах. Нажмите «Разметить сеткой». Для разметки вручную используйте «Нарисовать область» и протяните прямоугольник.",
+  helpSliceExport:
+    "Откройте «Экспорт PNG» → «Экспорт всех областей» и выберите папку. Для части листа отметьте области с Shift и выберите «Экспорт выбранных областей». Сохранять проект перед этим не нужно.",
+  helpSliceReuse:
+    "Отметьте области с Shift, нажмите «Сохранить выбранные в библиотеку», задайте имена и нажмите «Добавить в библиотеку». Перейдите в «Собрать» → «Автораскладка», отметьте фрагменты и разместите их на листе.",
+  helpFrameCrop:
+    "Дважды щёлкните по фотографии или нажмите «Кадрировать» в свойствах. Передвиньте фотографию внутри рамки и измените масштаб колёсиком или ползунком. Нажмите Enter, чтобы применить вырез.",
+  helpFrameDelete:
+    "Команда «Очистить рамку» в свойствах убирает только фото из этой рамки. Сама рамка и материал в библиотеке остаются.",
+  helpLibraryDelete:
+    "Команда «Удалить из библиотеки» в меню карточки убирает материал из проекта. Если он используется на листе или из оригинала сделан фрагмент, редактор укажет, что надо сначала убрать. Исходный файл на диске сохраняется.",
+  helpLayoutsApply:
+    "В свойствах раскройте «Шаблон раскладки». Выберите, например, «Две боковые колонки», и примените шаблон. В сборке появятся пустые рамки. В режиме «Разделить» шаблон добавит области к разметке.",
+  helpLayoutsSave:
+    "Нажмите «Сохранить как шаблон» и введите имя. Шаблон хранит расположение рамок без материалов. Его можно выбрать в разделе «Мои шаблоны» в другом проекте.",
+  helpCollectionsCreate:
+    "В разделе «Коллекции» откройте меню с многоточием и выберите «Новая коллекция». Укажите имя и при необходимости родительскую коллекцию.",
+  helpCollectionsUse:
+    "В меню карточки выберите «Коллекции материала», отметьте нужные коллекции и нажмите «Сохранить связи». Щёлкните по коллекции, чтобы показать её материалы и листы.",
+  helpRepeatsFind:
+    "Скопируйте заполненную рамку. В «Повторах» найдите группу «Точный повтор» и выберите рамку, которая останется на листе.",
+  helpRepeatsReview:
+    "Проверьте «Лист после удаления» и нажмите «Удалить остальные». Материалы останутся в библиотеке. В группе «Похожие вырезы» сравните кадрирование каждой рамки.",
+  helpProjectSave:
+    "Выберите «Файл» → «Сохранить» (Ctrl/⌘+S) и укажите отдельную папку. Для переноса скопируйте папку целиком и откройте находящийся в ней файл .frameduet.",
+  helpProjectRestore:
+    "После правки дождитесь статуса «Черновик готов». Если сеанс был прерван, при следующем запуске нажмите «Восстановить» и проверьте листы. Чтобы записать восстановленную версию, выберите для неё отдельную папку.",
+  helpExportSheet:
+    "В режиме «Собрать» проверьте лист через «Вид» → «Предпросмотр». Нажмите «Экспорт PNG», укажите имя .png и подтвердите запись.",
+  helpSliceExportHost:
+    "Выберите «Экспорт PNG» → «Экспорт всех областей». Для части листа отметьте области с Shift и выберите «Экспорт выбранных областей».",
+  helpExportSheetHost: "Откройте «Предпросмотр», чтобы проверить лист, затем нажмите «Экспорт PNG».",
+  helpExportFragment:
+    "Для одного фрагмента выберите его карточку в библиотеке, перейдите в «Разделить» и нажмите «Экспорт фрагмента в PNG».",
+  helpSettingsUse:
+    "На странице настроек выберите язык и тему. Чтобы убрать подсказки под холстом, выключите «Подсказки редактора». Справка останется доступна по F1 и из меню «Справка».",
+  helpKeyboardOpen: "F1 открывает текущий раздел справки. Escape закрывает окно и возвращает фокус.",
+  helpFigureAssemble: "Три изображения размещены на одном листе, одно слева и два справа.",
+  helpFigureSlice: "Исходный лист с разметкой слева, отдельные вырезы справа.",
+  helpFigureCrop: "В рамке видна средняя часть фотографии, остальное находится за её краями.",
   keyboardHelp: "Клавиши редактора",
   emptyFrame: "Пустая рамка",
   alreadyEmptyFrame: "Рамка уже пуста.",
@@ -458,6 +537,83 @@ const en: typeof ru = {
   cancelCrop: "Cancel crop",
   snap: "Snap",
   help: "Help",
+  quickStart: "Get started",
+  startAssembly: "Assemble a sheet",
+  startAssemblyDetail: "Choose photos to combine into one PNG.",
+  startSlice: "Split an image",
+  startSliceDetail: "Choose an image and cut out separate regions.",
+  startProjectDetail: "Continue with saved sheets and materials.",
+  hintImported: "Select a material in the library and click Add to sheet.",
+  hintArrange: "To put several photos on one sheet, click Auto layout in Properties.",
+  hintBlank: "Drag a handle to resize the frame.",
+  hintSelectedFrame: "Drag the frame or its handle. Double-click the photo to crop it.",
+  hintEmptyFrame: "Drag a material from the library into the selected frame.",
+  hintCrop: "Drag the photo and zoom. Press Enter to apply or Escape to cancel.",
+  hintDraw: "Drag from one corner of the new region to the opposite corner.",
+  hintMarkup: "Click Draw region or lay out a grid in Properties.",
+  hintRegions: "Click a region to select it. Hold Shift to select more regions.",
+  helpTopics: "Help topics",
+  helpAssembly: "Assembling a sheet",
+  helpSlice: "Splitting an image",
+  helpFrames: "Frames and cropping",
+  helpLayouts: "Templates and auto layout",
+  helpProject: "Saving and recovery",
+  helpExport: "Exporting PNGs",
+  helpSettings: "Editor settings",
+  helpStartImport:
+    "In an empty project, choose Assemble a sheet for several photos or Split an image for an existing sheet. Select the files. To import more later, use Add images in the library.",
+  helpStartHost: "Select a material in the library to place it on a sheet or open it in Slice mode.",
+  helpStartBlank: "To begin with an empty canvas, switch to Assemble, click New sheet and enter a name.",
+  helpStartProject: "To continue saved work, choose Open project and select the .frameduet file.",
+  helpAssemblyPlace:
+    "In Assemble mode, select a photo in the library and click Add to sheet. The first photo creates a sheet with a frame.",
+  helpAssemblyArrange:
+    "For several photos, click Auto layout and select the materials. Click Arrange materials. If the sheet already has frames, click Arrange on a new sheet instead.",
+  helpAssemblyMove:
+    "Select a frame and drag its handle. Drag the shared divider to resize neighboring frames together.",
+  helpAssemblyExport:
+    "Click Export PNG in the top toolbar. The PNG uses the canvas dimensions and background.",
+  helpSliceGrid:
+    "Choose an original in the library and switch to Slice. Set Columns, Rows, the margin and the gap in Properties. Click Lay out grid. To mark a single custom region, click Draw region and drag a rectangle.",
+  helpSliceExport:
+    "Choose Export PNG → Export all regions and select a folder. To export part of a sheet, Shift-click the regions and choose Export selected regions. You can export before saving the project.",
+  helpSliceReuse:
+    "Shift-click regions and click Save selected to library. Name them and click Add to library. Switch to Assemble → Auto layout, select the fragments and arrange them on a sheet.",
+  helpFrameCrop:
+    "Double-click a photo or click Crop in Properties. Drag the photo within its frame and zoom with the wheel or the slider. Press Enter to apply the crop.",
+  helpFrameDelete:
+    "Clear frame in Properties removes the photo from that frame. The empty frame and the material in the library remain available.",
+  helpLibraryDelete:
+    "Remove from library in the card menu removes the material from the project. If a sheet or a fragment uses it, the editor tells you what to remove first. The original file stays on disk.",
+  helpLayoutsApply:
+    "Expand Layout template in Properties. Choose a template such as Side columns and apply it. In Assemble mode it creates empty frames. In Slice mode it adds regions to the markup.",
+  helpLayoutsSave:
+    "Click Save as template and enter a name. The template stores the frame positions without materials. Select it under My templates in another project.",
+  helpCollectionsCreate:
+    "Under Collections, open the menu next to the heading and choose New collection. Enter a name and optionally select a parent collection.",
+  helpCollectionsUse:
+    "Open the card menu and choose Material collections. Select the collections and click Save links. Click a collection to show its materials and sheets.",
+  helpRepeatsFind:
+    "Duplicate a filled frame. Under Repeats, find an Exact repeat group and choose the frame to keep on the sheet.",
+  helpRepeatsReview:
+    "Check Sheet after removal and click Remove the others. The materials stay in the library. In a Similar crops group, compare the crop in each frame.",
+  helpProjectSave:
+    "Choose File → Save (Ctrl/⌘+S) and select a separate folder. To move the project, copy the entire folder and open the .frameduet file inside it.",
+  helpProjectRestore:
+    "After making a change, wait for Recovery draft ready. If the session is interrupted, click Recover on the next launch and check the sheets. To save the recovered version, choose a separate folder.",
+  helpExportSheet:
+    "In Assemble mode, check the sheet with View → Preview. Click Export PNG, choose a .png filename and confirm.",
+  helpSliceExportHost:
+    "Choose Export PNG → Export all regions. To export part of a sheet, Shift-click the regions and choose Export selected regions.",
+  helpExportSheetHost: "Check the sheet in Preview, then click Export PNG.",
+  helpExportFragment:
+    "To export a single fragment, select its card in the library, switch to Slice and click Export fragment PNG.",
+  helpSettingsUse:
+    "Choose a language and theme in Settings. To hide tips below the canvas, turn off Editor tips. Help is still available from the Help menu and with F1.",
+  helpKeyboardOpen: "Press F1 to open the current help topic. Escape closes help and restores focus.",
+  helpFigureAssemble: "Three images on one sheet, one on the left and two on the right.",
+  helpFigureSlice: "A sheet with marked regions on the left and its individual cutouts on the right.",
+  helpFigureCrop: "The frame shows the middle of the photo while the outer edges fall outside it.",
   keyboardHelp: "Editor shortcuts",
   emptyFrame: "Empty frame",
   alreadyEmptyFrame: "The frame is already empty.",

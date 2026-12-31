@@ -50,7 +50,7 @@ var Areas = []kitdocs.Area{
 	},
 	{
 		Title:    "Документ и редактор для внешних оболочек",
-		Docs:     []string{"docs/document.md", "docs/desktop.md#проекты-и-восстановление", "docs/development.md#подключение-редактора"},
+		Docs:     []string{"docs/document.md", "docs/desktop.md#проекты-и-восстановление", "docs/desktop.md#справка-и-подсказки", "docs/development.md#подключение-редактора"},
 		Packages: []string{"project"},
 		Paths:    []string{"frontend/editor"},
 	},

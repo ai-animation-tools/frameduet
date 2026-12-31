@@ -21,4 +21,9 @@ export interface UI {
      * LanguageSystem, LanguageRU или LanguageEN
      */
     "language": string;
+
+    /**
+     * Скрывать подсказки под холстом
+     */
+    "hideHints": boolean;
 }

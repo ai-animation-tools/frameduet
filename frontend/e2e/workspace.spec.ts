@@ -13,7 +13,7 @@ test("пустой редактор: два режима и независимы
   await expect(inspector.getByText("Ничего не выбрано")).toBeVisible();
   await expect(canvas.getByRole("status")).toHaveText("Нет открытой композиции");
 
-  const slice = page.getByRole("button", { name: "Разделить" });
+  const slice = page.getByRole("button", { name: "Разделить", exact: true });
   await slice.focus();
   await slice.press("Space");
   await expect(slice).toHaveAttribute("aria-pressed", "true");
@@ -32,7 +32,7 @@ test("пустой редактор: два режима и независимы
   await page.getByRole("button", { name: "Показать свойства" }).click();
   await expect(inspector).toBeVisible();
 
-  await page.getByRole("button", { name: "Собрать" }).click();
+  await page.getByRole("button", { name: "Собрать", exact: true }).click();
   await expect(canvas.getByRole("status")).toHaveText("Нет открытой композиции");
   expect(await page.locator("body").evaluate((body) => body.scrollWidth)).toBe(960);
 });
@@ -41,7 +41,7 @@ test("режим и панель сохраняются при смене тем
   await page.setViewportSize({ width: 1440, height: 900 });
   await open(page, "/", { lang: "ru", theme: "light" });
 
-  await page.getByRole("button", { name: "Разделить" }).click();
+  await page.getByRole("button", { name: "Разделить", exact: true }).click();
   await page.getByRole("button", { name: "Скрыть свойства" }).click();
   await command(page, "Настройки");
   await expect(page.getByRole("region", { name: "Рабочий холст" })).toBeHidden();

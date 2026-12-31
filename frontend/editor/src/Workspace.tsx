@@ -38,6 +38,7 @@ import {
   updateFrame,
 } from "./sheet.js";
 import { CommandMenu, type Command, type MenuAnchor } from "./CommandMenu.js";
+import { HelpDialog, type HelpTopic } from "./HelpDialog.js";
 import { IconButton } from "./IconButton.js";
 import { LibrarySection } from "./LibrarySection.js";
 import { MaterialButton } from "./MaterialButton.js";
@@ -105,6 +106,11 @@ export interface WorkspaceProps {
   language: keyof typeof messages;
   theme: WorkspaceTheme;
   editing?: WorkspaceEditing;
+  /** Открытие проекта и настройки принадлежат оболочке. */
+  openProject?: Command;
+  desktopHelp?: boolean;
+  /** Подсказки не входят в документ, предпочтение хранит оболочка. */
+  showHints?: boolean;
   /** Оболочка может скрыть редактор, сохранив открытый документ. */
   active?: boolean;
   library?: {
@@ -158,6 +164,9 @@ export function Workspace({
   theme,
   library,
   editing,
+  openProject,
+  desktopHelp,
+  showHints = true,
   active = true,
   menuBar: MenuBar,
 }: WorkspaceProps) {
@@ -193,7 +202,8 @@ export function Workspace({
   const repeatAction = useRef<() => void>(null);
   const [sliceExportMask, setSliceExportMask] = useState(0);
   const [exportMenu, setExportMenu] = useState<MenuAnchor>();
-  const helpDialog = useRef<HTMLDialogElement>(null);
+  const helpAction = useRef<(topic?: HelpTopic) => void>(null);
+  const startId = useId();
   const viewActions = useRef<SurfaceViewActions>(null);
   const exportAction = useRef<() => void>(null);
   const sliceExportActions = useRef<SliceOutputActions>(null);
@@ -301,6 +311,14 @@ export function Workspace({
   function cancelEdits() {
     setDraft(undefined);
     setCropDraft(undefined);
+  }
+
+  function switchMode(value: (typeof modes)[number]) {
+    if (value !== mode) {
+      cancelEdits();
+      slice?.cancel();
+    }
+    setMode(value);
   }
 
   function switchSheet(id: string) {
@@ -649,7 +667,34 @@ export function Workspace({
     },
     ...(area?.fragment ? [fragmentExport] : []),
   ];
-  const showHelp = () => helpDialog.current?.showModal();
+  const empty = !sheet && !sliceOriginal;
+  const helpTopic = empty ? "start" : mode === "slice" ? "slice" : selectedFrame ? "frames" : "assemble";
+  const starts = [
+    ...(library && editing
+      ? modes.map((value) => ({
+          label: t(value === "assemble" ? "startAssembly" : "startSlice"),
+          description: t(value === "assemble" ? "startAssemblyDetail" : "startSliceDetail"),
+          disabled: library.busy,
+          run: () => {
+            switchMode(value);
+            library.onPick();
+          },
+        }))
+      : []),
+    ...(openProject ? [{ ...openProject, description: t("startProjectDetail") }] : []),
+  ];
+  let hint: string | undefined;
+  if (showHints && editing) {
+    if (mode === "slice" && slice) {
+      hint = t(slice.drawing ? "hintDraw" : slice.sheet.frames.length ? "hintRegions" : "hintMarkup");
+    } else if (mode === "assemble") {
+      if (crop) hint = t("hintCrop");
+      else if (selectedFrame?.content) hint = t("hintSelectedFrame");
+      else if (selectedFrame) hint = t(document.originals.length ? "hintEmptyFrame" : "hintBlank");
+      else if (!sheet && document.originals.length > 1) hint = t("hintArrange");
+      else if (document.originals.length) hint = t("hintImported");
+    }
+  }
   const menus: WorkspaceMenus = {
     edit,
     view: [
@@ -669,7 +714,7 @@ export function Workspace({
           ]
         : []),
     ],
-    help: [{ label: t("help"), run: showHelp }],
+    help: [{ label: t("help"), run: () => helpAction.current?.(), shortcut: "F1" }],
     files: [
       ...(library ? [{ label: t("addImages"), disabled: library.busy, run: library.onPick }] : []),
       ...(mode === "assemble"
@@ -757,13 +802,7 @@ export function Workspace({
                   color: mode === value ? theme.onPrimary : theme.text,
                   background: mode === value ? theme.primary : theme.paper,
                 }}
-                onClick={() => {
-                  if (value !== mode) {
-                    cancelEdits();
-                    slice?.cancel();
-                  }
-                  setMode(value);
-                }}
+                onClick={() => switchMode(value)}
               >
                 {t(value)}
               </button>
@@ -792,7 +831,12 @@ export function Workspace({
                 {t("export")}
               </button>
             )}
-            <IconButton icon="help" label={t("keyboardHelp")} style={buttonStyle} onClick={showHelp} />
+            <IconButton
+              icon="help"
+              label={t("keyboardHelp")}
+              style={buttonStyle}
+              onClick={() => helpAction.current?.("keys")}
+            />
             <IconButton
               icon="inspector"
               label={t(inspectorOpen ? "hideInspector" : "showInspector")}
@@ -1032,7 +1076,12 @@ export function Workspace({
           ref={canvasPanel}
           tabIndex={-1}
           aria-label={t("workspaceCanvas")}
-          style={{ display: "grid", gridTemplateRows: "minmax(0, 1fr)", minWidth: 0, minHeight: 0 }}
+          style={{
+            display: "grid",
+            gridTemplateRows: hint ? "minmax(0, 1fr) auto" : "minmax(0, 1fr)",
+            minWidth: 0,
+            minHeight: 0,
+          }}
         >
           {sheet && shownSheet && mode === "assemble" ? (
             <div
@@ -1131,7 +1180,8 @@ export function Workspace({
             <div
               style={{
                 display: "grid",
-                placeItems: "center",
+                placeItems: "safe center",
+                overflow: "auto",
                 margin: 16,
                 padding: 16,
                 border: `1px dashed ${theme.line}`,
@@ -1141,6 +1191,39 @@ export function Workspace({
               }}
             >
               <div>
+                {empty && starts.length > 0 && (
+                  <div aria-labelledby={startId} style={{ maxWidth: 380, marginInline: "auto" }}>
+                    <h2 id={startId} style={{ ...titleStyle, color: theme.text, marginBlockEnd: 10 }}>
+                      {t("quickStart")}
+                    </h2>
+                    <div style={{ display: "grid", gap: 6, marginBlockEnd: 12 }}>
+                      {starts.map(({ label, description, disabled, run }, index) => (
+                        <button
+                          key={label}
+                          type="button"
+                          aria-label={label}
+                          aria-describedby={`${startId}-${index}`}
+                          disabled={!active || disabled}
+                          onClick={run}
+                          style={{ ...buttonStyle, textAlign: "start", paddingBlock: 7 }}
+                        >
+                          {label}
+                          <span
+                            id={`${startId}-${index}`}
+                            style={{
+                              display: "block",
+                              color: theme.muted,
+                              fontSize: "0.82rem",
+                              fontWeight: 400,
+                            }}
+                          >
+                            {description}
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
                 <p role="status">{t(mode === "assemble" ? "noComposition" : "noSheet")}</p>
                 {editing && active && mode === "assemble" && (
                   <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "center", gap: 5 }}>
@@ -1159,6 +1242,20 @@ export function Workspace({
                 )}
               </div>
             </div>
+          )}
+          {hint && (
+            <p
+              style={{
+                margin: 0,
+                padding: "6px 12px",
+                borderTop: line,
+                color: theme.muted,
+                fontSize: "0.82rem",
+                background: theme.paper,
+              }}
+            >
+              {hint}
+            </p>
           )}
         </section>
         <aside
@@ -1323,31 +1420,22 @@ export function Workspace({
           onClose={() => setExportMenu(undefined)}
         />
       )}
-      <dialog
-        ref={helpDialog}
-        aria-label={t("help")}
-        style={{
-          maxWidth: "min(520px, calc(100% - 32px))",
-          border: line,
-          borderRadius: 8,
-          background: theme.paper,
-          color: theme.text,
-        }}
-      >
-        <h2 style={titleStyle}>{t("help")}</h2>
-        <p>{t(mode === "slice" ? "sliceNavigation" : editing ? "sheetNavigation" : "sheetReadNavigation")}</p>
-        {editing && mode === "assemble" && (
-          <>
-            <p>{t("frameShortcuts")}</p>
-            <p>{t("splitShortcuts")}</p>
-            <p>{t("cropShortcuts")}</p>
-          </>
-        )}
-        {editing && <p>{t("historyShortcuts")}</p>}
-        <button type="button" style={buttonStyle} onClick={() => helpDialog.current?.close()}>
-          {t("closePreview")}
-        </button>
-      </dialog>
+      <HelpDialog
+        action={helpAction}
+        active={active && !library?.busy}
+        scope={root}
+        context={helpTopic}
+        language={language}
+        palette={theme}
+        editing={!!editing}
+        importing={!!library}
+        project={desktopHelp}
+        openProject={!!openProject}
+        templates={!!editing?.layouts}
+        sheetOutput={!!editing?.output}
+        sliceOutput={!!editing?.sliceOutput}
+        settings={desktopHelp}
+      />
       {editing && sheetMenu && (
         <CommandMenu
           label={t("compositionActions")}

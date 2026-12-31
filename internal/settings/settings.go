@@ -47,8 +47,9 @@ var (
 
 // UI — оформление интерфейса.
 type UI struct {
-	Theme    string `json:"theme"`    // ThemeSystem, ThemeLight или ThemeDark
-	Language string `json:"language"` // LanguageSystem, LanguageRU или LanguageEN
+	Theme     string `json:"theme"`     // ThemeSystem, ThemeLight или ThemeDark
+	Language  string `json:"language"`  // LanguageSystem, LanguageRU или LanguageEN
+	HideHints bool   `json:"hideHints"` // Скрывать подсказки под холстом
 }
 
 // Settings — все настройки приложения.
@@ -56,7 +57,7 @@ type Settings struct {
 	UI UI `json:"ui"`
 }
 
-// Defaults выбирает для первого запуска системные тему и язык.
+// Defaults выбирает системные тему и язык и включает подсказки редактора.
 func Defaults() Settings {
 	return Settings{}
 }

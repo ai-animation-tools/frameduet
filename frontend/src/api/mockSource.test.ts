@@ -13,7 +13,7 @@ describe("mockOptionsFromSearch", () => {
         "?lang=en&theme=dark&format=dmg&broken=1&latest=v2.0.0&update=ready&error=update.network&delay=5",
       ),
     ).toEqual({
-      settings: { ui: { language: "en", theme: "dark" } },
+      settings: { ui: { language: "en", theme: "dark", hideHints: false } },
       format: "dmg",
       broken: true,
       latest: "v2.0.0",

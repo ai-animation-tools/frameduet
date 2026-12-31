@@ -23,6 +23,19 @@ const statusKeys = {
   failed: "project.draftFailed",
 } as const;
 
+function useProjectAvailable() {
+  return useApp((s) => s.ready && !s.importing && !s.recoveryAvailable && !s.projectPrompt);
+}
+
+/** Команда открытия проекта используется в меню и на пустом холсте. */
+export function useOpenProjectCommand(): Command {
+  const labels = useProjectLabels();
+  const available = useProjectAvailable();
+  const busy = useApp((s) => s.projectBusy);
+  const request = useApp((s) => s.requestProject);
+  return { label: labels.openTitle, disabled: !available || busy, run: () => void request("open", labels) };
+}
+
 /** Команды и фактическое состояние открытого проекта. */
 export function useProjectCommands(active: boolean) {
   const { t } = useI18n();
@@ -31,7 +44,8 @@ export function useProjectCommands(active: boolean) {
   const dirty = useApp((s) => s.projectDirty);
   const draft = useApp((s) => s.draftStatus);
   const busy = useApp((s) => s.projectBusy);
-  const available = useApp((s) => s.ready && !s.importing && !s.recoveryAvailable && !s.projectPrompt);
+  const available = useProjectAvailable();
+  const openProject = useOpenProjectCommand();
   const request = useApp((s) => s.requestProject);
   const save = useApp((s) => s.saveProject);
 
@@ -49,7 +63,7 @@ export function useProjectCommands(active: boolean) {
   const disabled = !available || busy;
   const commands: Command[] = [
     { label: t("project.new"), disabled, run: () => void request("new", labels) },
-    { label: t("project.open"), disabled, run: () => void request("open", labels) },
+    openProject,
     {
       label: t("project.save"),
       disabled,

@@ -46,7 +46,7 @@ const PACKAGE_SIZE = 48 * 1024 * 1024;
 const DOWNLOAD_STEPS = 5;
 
 const defaultSettings = (): Settings => ({
-  ui: { theme: Theme.System, language: Language.System },
+  ui: { theme: Theme.System, language: Language.System, hideHints: false },
 });
 
 /**
