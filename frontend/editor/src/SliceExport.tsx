@@ -1,6 +1,12 @@
-import { useState, type CSSProperties } from "react";
+import { useImperativeHandle, useLayoutEffect, useState, type Ref } from "react";
 import type { Composition, Fragment } from "./document.js";
 import { encodeRegion } from "./raster.js";
+import {
+  sliceExportAll,
+  sliceExportFragment,
+  sliceExportSelected,
+  type SliceOutputActions,
+} from "./surfaceCommands.js";
 import type { Translate } from "./SheetControls.js";
 
 export interface SlicePNG {
@@ -27,7 +33,8 @@ interface SliceExportProps {
   selected: ReadonlySet<string>;
   available: boolean;
   output: SliceOutput;
-  button: CSSProperties;
+  actions: Ref<SliceOutputActions>;
+  onMask: (mask: number) => void;
   t: Translate;
 }
 
@@ -43,7 +50,8 @@ export function SliceExport({
   selected,
   available,
   output,
-  button,
+  actions,
+  onMask,
   t,
 }: SliceExportProps) {
   const [saving, setSaving] = useState(false);
@@ -85,41 +93,28 @@ export function SliceExport({
     }
   }
 
+  useImperativeHandle(actions, () => ({
+    all: () => void saveRegions(false),
+    selected: () => void saveRegions(true),
+    fragment: () => {
+      if (fragment)
+        void save([{ name: exportStem(fragment.name.replace(/\.png$/i, "")) + ".png", rect: fragment.rect }]);
+    },
+  }));
+  const mask =
+    available && !saving
+      ? (sheet.frames.length ? sliceExportAll : 0) |
+        (selected.size ? sliceExportSelected : 0) |
+        (fragment ? sliceExportFragment : 0)
+      : 0;
+  useLayoutEffect(() => {
+    onMask(mask);
+    return () => onMask(0);
+  }, [onMask, mask]);
+
   return (
     <div style={{ display: "grid", gap: 6, padding: "0 8px 8px" }}>
-      <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 6 }}>
-        <button
-          type="button"
-          style={button}
-          disabled={!available || saving || !sheet.frames.length}
-          onClick={() => void saveRegions(false)}
-        >
-          {t("exportAllRegions")}
-        </button>
-        <button
-          type="button"
-          style={button}
-          disabled={!available || saving || !selected.size}
-          onClick={() => void saveRegions(true)}
-        >
-          {t("exportSelectedRegions")}
-        </button>
-        {fragment && (
-          <button
-            type="button"
-            style={button}
-            disabled={!available || saving}
-            onClick={() =>
-              void save([
-                { name: exportStem(fragment.name.replace(/\.png$/i, "")) + ".png", rect: fragment.rect },
-              ])
-            }
-          >
-            {t("exportFragment")}
-          </button>
-        )}
-        {saving && <span role="status">{t("saving")}</span>}
-      </div>
+      {saving && <span role="status">{t("saving")}</span>}
       {problem && <span role="alert">{t(problem)}</span>}
       {result?.canceled && <span role="status">{t("regionExportCanceled")}</span>}
       {result && !result.canceled && (

@@ -1,4 +1,4 @@
-import { expect, open, test } from "./fixtures";
+import { command, reveal, expect, open, test } from "./fixtures";
 
 const themes = [
   { theme: "light", bg: "rgb(245, 246, 248)" },
@@ -22,9 +22,10 @@ for (const { theme, bg } of themes) {
       await expect(page.locator("html")).toHaveAttribute("lang", l.lang);
       await expect(page.locator("body")).toHaveCSS("background-color", bg);
       await expect(page.getByRole("heading", { level: 1 })).toHaveText(l.title);
+      await reveal(page, l.template);
       await expect(page.getByRole("combobox", { name: l.template })).toHaveCSS("color-scheme", theme);
 
-      await page.getByRole("tab", { name: l.settings }).click();
+      await command(page, l.settings);
       await expect(page.getByRole("heading", { level: 1 })).toHaveText(l.settings);
       await expect(page).toHaveURL(/#\/settings$/);
 

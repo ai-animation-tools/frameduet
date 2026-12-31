@@ -1,5 +1,6 @@
 export { Editor, type EditorProps } from "./Editor.js";
-export { Workspace, type WorkspaceEditing, type WorkspaceProps } from "./Workspace.js";
+export type { Command } from "./CommandMenu.js";
+export { Workspace, type WorkspaceEditing, type WorkspaceMenus, type WorkspaceProps } from "./Workspace.js";
 export type { SliceExportResult, SliceOutput, SlicePNG } from "./SliceExport.js";
 export {
   canvasToOriginal,

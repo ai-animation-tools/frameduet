@@ -1,15 +1,6 @@
-import {
-  Box,
-  Button,
-  Dialog,
-  DialogActions,
-  DialogContent,
-  DialogContentText,
-  DialogTitle,
-  Stack,
-  Typography,
-} from "@mui/material";
+import { Button, Dialog, DialogActions, DialogContent, DialogContentText, DialogTitle } from "@mui/material";
 import { useEffect, useMemo } from "react";
+import type { Command } from "../../editor/src";
 import { useI18n } from "../i18n";
 import { useApp } from "../store/context";
 
@@ -33,7 +24,7 @@ const statusKeys = {
 } as const;
 
 /** Команды и фактическое состояние открытого проекта. */
-export function ProjectCommands({ active }: { active: boolean }) {
+export function useProjectCommands(active: boolean) {
   const { t } = useI18n();
   const labels = useProjectLabels();
   const path = useApp((s) => s.projectPath);
@@ -56,62 +47,30 @@ export function ProjectCommands({ active }: { active: boolean }) {
   }, [active, available, busy, labels, save]);
 
   const disabled = !available || busy;
-  return (
-    <Stack
-      direction="row"
-      useFlexGap
-      sx={{
-        flexWrap: "wrap",
-        alignItems: "center",
-        gap: 1,
-        px: 2,
-        py: 0.5,
-        borderBottom: 1,
-        borderColor: "divider",
-      }}
-    >
-      <Stack
-        direction="row"
-        useFlexGap
-        sx={{ flexWrap: "wrap" }}
-        role="group"
-        aria-label={t("project.commands")}
-      >
-        <Button size="small" disabled={disabled} onClick={() => void request("new", labels)}>
-          {t("project.new")}
-        </Button>
-        <Button size="small" disabled={disabled} onClick={() => void request("open", labels)}>
-          {t("project.open")}
-        </Button>
-        <Button
-          size="small"
-          disabled={disabled}
-          aria-keyshortcuts="Control+S Meta+S"
-          onClick={() => void save(false, labels.saveTitle)}
-        >
-          {t("project.save")}
-        </Button>
-        <Button
-          size="small"
-          disabled={disabled}
-          aria-keyshortcuts="Control+Shift+S Meta+Shift+S"
-          onClick={() => void save(true, labels.saveTitle)}
-        >
-          {t("project.saveAs")}
-        </Button>
-      </Stack>
-      <Box sx={{ flex: "1 1 190px", minWidth: 0 }} aria-live="polite">
-        <Typography noWrap variant="body2" title={path || undefined}>
-          {path || t("project.untitled")}
-        </Typography>
-        {(busy || dirty || draft === "failed") && (
-          <Typography variant="caption" color="text.secondary">
-            {t(busy ? "project.working" : statusKeys[draft])}
-          </Typography>
-        )}
-      </Box>
-    </Stack>
-  );
+  const commands: Command[] = [
+    { label: t("project.new"), disabled, run: () => void request("new", labels) },
+    { label: t("project.open"), disabled, run: () => void request("open", labels) },
+    {
+      label: t("project.save"),
+      disabled,
+      run: () => void save(false, labels.saveTitle),
+      shortcut: "Ctrl/⌘+S",
+    },
+    {
+      label: t("project.saveAs"),
+      disabled,
+      run: () => void save(true, labels.saveTitle),
+      shortcut: "Ctrl/⌘+Shift+S",
+    },
+  ];
+  const parts = path.split(/[\\/]/);
+  const filename = parts.at(-1);
+  return {
+    commands,
+    path,
+    title: (filename === "project.frameduet" ? parts.at(-2) : filename) || t("project.untitled"),
+    status: busy || dirty || draft === "failed" ? t(busy ? "project.working" : statusKeys[draft]) : "",
+  };
 }
 
 /** Общие диалоги проекта остаются доступны из настроек при закрытии окна. */

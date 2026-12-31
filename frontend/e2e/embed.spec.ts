@@ -1,6 +1,6 @@
 import type { Download, Page } from "@playwright/test";
 import { readPNG } from "./png";
-import { expect, open, test } from "./fixtures";
+import { command, reveal, expect, open, test } from "./fixtures";
 
 const labels = {
   en: {
@@ -120,7 +120,9 @@ for (const language of ["ru", "en"] as const) {
       const button = (name: string) => page.getByRole("button", { name, exact: true });
       const number = (name: string) => page.getByRole("spinbutton", { name, exact: true });
       const geometryFields = ["X, px", "Y, px", t.frameWidth, t.frameHeight];
+      const geometry = language === "ru" ? "Геометрия" : "Geometry";
       const assertRect = async (rect: number[]) => {
+        await reveal(page, geometry);
         for (const [index, value] of rect.entries()) {
           await expect(number(geometryFields[index]!)).toHaveValue(String(value));
         }
@@ -136,7 +138,7 @@ for (const language of ["ru", "en"] as const) {
       await button(t.add).click();
       await (await choose).setFiles({ name: sourceName, mimeType: "image/png", buffer });
       await expect(button(sourceName)).toBeVisible();
-      await button(t.newSheet).click();
+      await command(page, t.newSheet);
       await page.getByRole("textbox", { name: t.sheetName }).fill("Workspace");
       await button(t.create).click();
       await number(t.width).fill("300");
@@ -145,6 +147,7 @@ for (const language of ["ru", "en"] as const) {
       await expect(page.getByLabel(t.canvasSize, { exact: true })).toHaveText("300 × 200");
       await button(sourceName).click();
       await button(t.place).click();
+      await reveal(page, geometry);
       for (const [index, value] of [40, 30, 120, 60].entries()) {
         await number(geometryFields[index]!).fill(String(value));
       }
@@ -199,7 +202,7 @@ for (const language of ["ru", "en"] as const) {
         await page.keyboard.press("Control+z");
         await host.getByRole("button", { name: t.show }).click();
       } else {
-        await page.getByRole("tab", { name: t.settings }).click();
+        await command(page, t.settings);
         await expect(viewport).toBeHidden();
         await page.keyboard.press("Control+z");
         await page.getByRole("tab", { name: t.editor }).click();
@@ -215,6 +218,7 @@ for (const language of ["ru", "en"] as const) {
 
       await button(sourceName).click();
       await button(t.slice).click();
+      await reveal(page, language === "ru" ? "Деление" : "Division");
       await number(t.offset).fill("50");
       await number(t.gap).fill("4");
       await button(t.divide).click();
@@ -229,7 +233,7 @@ for (const language of ["ru", "en"] as const) {
       }
       const downloads: Download[] = [];
       page.on("download", (download) => downloads.push(download));
-      await button(t.exportAll).click();
+      await command(page, t.exportAll);
       await expect
         .poll(() => downloads.map((download) => download.suggestedFilename()).sort())
         .toEqual(["marks-01.png", "marks-02.png"]);

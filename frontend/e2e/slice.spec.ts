@@ -1,6 +1,6 @@
 import { readPNG, stripeSheet, stripColors } from "./png";
 import type { Download, Page } from "@playwright/test";
-import { expect, open, test } from "./fixtures";
+import { command, materialMenu, menuItem, reveal, expect, open, test } from "./fixtures";
 
 async function importMarks(page: Page, width: number, height: number, name: string) {
   const encoded = await page.evaluate(
@@ -63,9 +63,11 @@ test("перекрывающиеся области редактируются �
   await expect(detail).toBeChecked();
   await expect(portrait).not.toBeChecked();
   const fieldX = page.getByRole("spinbutton", { name: "X, px" });
+  await reveal(page, "Geometry");
   expect(Number(await fieldX.inputValue())).toBeCloseTo(50, 0);
   expect(await paper()).toEqual(before);
   await page.mouse.click(...point(100, 100));
+  await reveal(page, "Geometry");
   expect(Number(await fieldX.inputValue())).toBeCloseTo(10, 0);
 
   const pointer = point(52, 48);
@@ -113,14 +115,18 @@ test("три локальных деления и перетаскивание �
   const height = page.getByRole("spinbutton", { name: "Frame height, px" });
   const region = (n: number) => page.getByRole("checkbox", { name: "Region " + n, exact: true });
 
+  await reveal(page, "Division");
   await gap.fill("0");
+  await reveal(page, "Division");
   await offset.fill("100");
   await vertical.click();
   await expect(region(2)).toBeVisible();
   await page.mouse.click(...point(150, 43));
+  await reveal(page, "Division");
   await offset.fill("100");
   await horizontal.click();
   await expect(region(3)).toBeVisible();
+  await reveal(page, "Division");
   await offset.fill("100");
   await vertical.click();
   await expect(region(4)).toBeVisible();
@@ -131,6 +137,7 @@ test("три локальных деления и перетаскивание �
     [150, 150, 200, 100],
   ] as const) {
     await page.mouse.click(...point(x, y));
+    await reveal(page, "Geometry");
     await expect(width).toHaveValue(String(w));
     await expect(height).toHaveValue(String(h));
   }
@@ -146,6 +153,7 @@ test("три локальных деления и перетаскивание �
     [150, 150, 180],
   ] as const) {
     await page.mouse.click(...point(x, y));
+    await reveal(page, "Geometry");
     expect(Number(await width.inputValue())).toBeCloseTo(expected, 0);
   }
   await viewport.press("Control+z");
@@ -154,6 +162,7 @@ test("три локальных деления и перетаскивание �
   await viewport.press("Control+z");
   await expect(region(3)).toHaveCount(0);
   await page.mouse.click(...point(150, 150));
+  await reveal(page, "Geometry");
   await expect(height).toHaveValue("200");
 });
 
@@ -183,6 +192,7 @@ test("небольшое движение при выборе области н�
     await page.mouse.move(x + dx, y);
     await page.mouse.up();
     await expect(second).toBeChecked();
+    await reveal(page, "Geometry");
     await expect(field).toHaveValue("114");
   }
   await viewport.press("Control+z");
@@ -228,10 +238,11 @@ test("сохраняет два именованных фрагмента и и�
   await fragment("Assemble").click();
   expect(await compositionPixels()).toEqual(before);
   await page.keyboard.press("Control+s");
-  await expect(fragment("Open project")).toBeEnabled();
-  await fragment("New project").click();
+  await expect(await menuItem(page, "File", "Open project")).toBeEnabled();
+  await page.keyboard.press("Escape");
+  await command(page, "New project");
   await expect(fragment("Blue window")).toHaveCount(0);
-  await fragment("Open project").click();
+  await command(page, "Open project");
   await expect(fragment("Blue window")).toBeVisible();
   await expect(fragment("Purple tile")).toBeVisible();
   await expect(page.getByRole("combobox", { name: "Compositions" })).toBeVisible();
@@ -239,7 +250,8 @@ test("сохраняет два именованных фрагмента и и�
 
   await fragment("Blue window").click();
   await fragment("Slice").click();
-  const exportFragment = fragment("Export fragment PNG");
+  const exportFragment = page.getByRole("menuitem", { name: "Export fragment PNG", exact: true });
+  await page.getByRole("button", { name: "Export PNG", exact: true }).click();
   await expect(exportFragment).toBeEnabled();
   const download = page.waitForEvent("download");
   await exportFragment.click();
@@ -260,7 +272,7 @@ test("сохраняет два именованных фрагмента и и�
   });
 
   await fragment("Assemble").click();
-  await fragment("New sheet").click();
+  await command(page, "New sheet");
   await page.getByRole("textbox", { name: "Sheet name" }).fill("Close-up");
   await fragment("Create sheet").click();
   await fragment("Blue window").click();
@@ -282,7 +294,7 @@ test("выгружает все или выбранные PNG без проек�
   await page.getByRole("button", { name: "Grid", exact: true }).click();
   const downloads: Download[] = [];
   page.on("download", (file) => downloads.push(file));
-  await page.getByRole("button", { name: "Export all regions" }).click();
+  await command(page, "Export all regions");
   await expect.poll(() => downloads.length).toBe(6);
   expect(downloads.map((file) => file.suggestedFilename())).toEqual(
     stripColors.map((_, i) => "stripes-0" + (i + 1) + ".png"),
@@ -307,7 +319,7 @@ test("выгружает все или выбранные PNG без проек�
   }
   await page.getByRole("checkbox", { name: "Region 2", exact: true }).check();
   await page.getByRole("checkbox", { name: "Region 5", exact: true }).check();
-  await page.getByRole("button", { name: "Export selected regions" }).click();
+  await command(page, "Export selected regions");
   await expect.poll(() => downloads.length).toBe(8);
   expect(downloads.slice(6).map((file) => file.suggestedFilename())).toEqual([
     "stripes-02.png",
@@ -330,10 +342,11 @@ test("Delete в библиотеке не удаляет область, ори�
   await original.click();
   await page.keyboard.press("Delete");
   await expect(original).toBeVisible();
-  await expect(button("Remove from library")).toBeDisabled();
-  await expect(button("Remove from library")).toHaveAccessibleDescription(
-    "First remove the linked fragment “Detail”.",
-  );
+  await materialMenu(page);
+  const remove = page.getByRole("menuitem", { name: "Remove from library", exact: true });
+  await expect(remove).toBeDisabled();
+  await expect(remove).toHaveAccessibleDescription("First remove the linked fragment “Detail”.");
+  await page.keyboard.press("Escape");
   await detail.click();
   await page.keyboard.press("Delete");
   await expect(detail).toHaveCount(0);

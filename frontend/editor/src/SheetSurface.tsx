@@ -1,8 +1,18 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
-import { changeCrop, cropZoom, maxCropZoom } from "./crop.js";
+import {
+  useEffect,
+  useImperativeHandle,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type Ref,
+} from "react";
 import type { Composition, Frame, ProjectDocument } from "./document.js";
 import { findRepeats } from "./duplicates.js";
 import { encodeSheet, sheetLayers } from "./raster.js";
+import { IconButton } from "./IconButton.js";
+import type { SurfaceViewActions } from "./surfaceCommands.js";
 import { RepeatControls } from "./RepeatControls.js";
 import { SheetCanvas, type CanvasEditing, type SheetPalette } from "./SheetCanvas.js";
 import type { Translate } from "./SheetControls.js";
@@ -32,6 +42,14 @@ interface SheetSurfaceProps {
   addFrame?: () => void;
   toggleSnap: () => void;
   canvasEditing?: CanvasEditing;
+  grid: boolean;
+  toggleGrid: () => void;
+  viewActions: Ref<SurfaceViewActions>;
+  exportAction: Ref<() => void>;
+  exportAvailable: (available: boolean) => void;
+  repeatAction: Ref<() => void>;
+  reportRepeatCaption: (caption: string) => void;
+  showRepeatButton: boolean;
 }
 
 export function SheetSurface({
@@ -53,14 +71,19 @@ export function SheetSurface({
   addFrame,
   toggleSnap,
   canvasEditing,
+  grid,
+  toggleGrid,
+  viewActions,
+  exportAction,
+  exportAvailable,
+  repeatAction,
+  reportRepeatCaption,
+  showRepeatButton,
 }: SheetSurfaceProps) {
-  const [grid, setGrid] = useState(false);
-  const toggleGrid = () => setGrid((current) => !current);
   const [fitRequest, setFitRequest] = useState(0);
   const [saving, setSaving] = useState(false);
   const [problem, setProblem] = useState<"encodeFailed" | "saveFailed">();
   const dialog = useRef<HTMLDialogElement>(null);
-  const help = useRef<HTMLDialogElement>(null);
   const canvas = useRef<HTMLDivElement>(null);
   const [previewOpen, setPreviewOpen] = useState(false);
   const layers = useMemo(() => sheetLayers(document, sheet), [document, sheet]);
@@ -69,8 +92,6 @@ export function SheetSurface({
     [document, layers, sheet, shownSheet],
   );
   const crop = canvasEditing?.crop;
-  const cropContent = crop?.frame.content;
-  const zoom = crop && cropContent ? cropZoom(crop.frame.rect, crop.source, cropContent) : 1;
   const pendingEdit = shownSheet !== sheet || !!crop;
   const requests = useMemo(() => {
     const ids = new Set(layers.map(({ id }) => id));
@@ -103,7 +124,6 @@ export function SheetSurface({
   useEffect(() => {
     if (!active) {
       dialog.current?.close();
-      help.current?.close();
     } else if (previewOpen && !dialog.current?.open) {
       dialog.current?.showModal();
     }
@@ -132,6 +152,17 @@ export function SheetSurface({
     }
   }
 
+  const canExport = !!output && !saving && !loading && !unavailable && !pendingEdit;
+  useImperativeHandle(exportAction, () => () => void savePNG());
+  useImperativeHandle(viewActions, () => ({
+    fit: () => setFitRequest((current) => current + 1),
+    preview: pendingEdit ? undefined : () => setPreviewOpen(true),
+  }));
+  useLayoutEffect(() => {
+    exportAvailable(canExport);
+    return () => exportAvailable(false);
+  }, [canExport, exportAvailable]);
+
   const warning = loading
     ? t("imageLoading")
     : failures.length > 0
@@ -159,25 +190,40 @@ export function SheetSurface({
               {t("addFrame")}
             </button>
           )}
-          <button type="button" style={button} onClick={() => setFitRequest((current) => current + 1)}>
-            {t("fitView")}
-          </button>
-          <button type="button" style={button} aria-pressed={grid} onClick={toggleGrid}>
-            {t("grid")}
-          </button>
-          <button type="button" style={button} aria-pressed={full} onClick={toggleFull}>
-            {t(full ? "exitFullView" : "fullView")}
-          </button>
+          <IconButton
+            icon="fitView"
+            label={t("fitView")}
+            style={button}
+            onClick={() => setFitRequest((current) => current + 1)}
+          />
+          <IconButton icon="grid" label={t("grid")} style={button} aria-pressed={grid} onClick={toggleGrid} />
+          <IconButton
+            icon="fullView"
+            label={t(full ? "exitFullView" : "fullView")}
+            style={button}
+            aria-pressed={full}
+            onClick={toggleFull}
+          />
           {canvasEditing && (
-            <button type="button" style={button} aria-pressed={canvasEditing.snap} onClick={toggleSnap}>
-              {t("snap")}
-            </button>
+            <IconButton
+              icon="snap"
+              label={t("snap")}
+              style={button}
+              aria-pressed={canvasEditing.snap}
+              onClick={toggleSnap}
+            />
           )}
-          <button type="button" style={button} disabled={pendingEdit} onClick={() => setPreviewOpen(true)}>
-            {t("preview")}
-          </button>
-          {output && exportButton}
+          <IconButton
+            icon="preview"
+            label={t("preview")}
+            style={button}
+            disabled={pendingEdit}
+            onClick={() => setPreviewOpen(true)}
+          />
           <RepeatControls
+            action={repeatAction}
+            reportCaption={reportRepeatCaption}
+            showButton={showRepeatButton}
             active={active}
             disabled={pendingEdit}
             document={document}
@@ -202,51 +248,8 @@ export function SheetSurface({
               canvas.current?.focus();
             }}
           />
-          <button type="button" style={button} onClick={() => help.current?.showModal()}>
-            {t("help")}
-          </button>
           <span aria-label={t("canvasDimensions")}>{size}</span>
         </div>
-        {crop && cropContent && (
-          <div
-            role="group"
-            aria-label={t("cropFrame")}
-            style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 6, padding: "0 8px 8px" }}
-          >
-            <label style={{ display: "flex", alignItems: "center", gap: 4 }}>
-              {t("cropZoom")}
-              <input
-                type="range"
-                min={100}
-                max={Math.max(maxCropZoom, zoom) * 100}
-                step={1}
-                value={Math.round(zoom * 100)}
-                onKeyDown={(event) => {
-                  if (event.key === "Escape" || event.key === "Enter") {
-                    event.preventDefault();
-                    canvasEditing.endCrop(event.key === "Enter");
-                  }
-                }}
-                onChange={(event) => {
-                  const { rect } = crop.frame;
-                  canvasEditing.previewCrop(
-                    changeCrop(rect, crop.source, cropContent, {
-                      zoom: event.currentTarget.valueAsNumber / 100,
-                      pivot: { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 },
-                    }),
-                  );
-                }}
-              />
-              <output>{Math.round(zoom * 100)}%</output>
-            </label>
-            <button type="button" style={button} onClick={() => canvasEditing.endCrop(true)}>
-              {t("applyCrop")}
-            </button>
-            <button type="button" style={button} onClick={() => canvasEditing.endCrop(false)}>
-              {t("cancelCrop")}
-            </button>
-          </div>
-        )}
       </div>
       <SheetCanvas
         active={active}
@@ -256,6 +259,7 @@ export function SheetSurface({
         images={images}
         palette={palette}
         label={t("canvas")}
+        dividerLabel={[t("verticalDivider"), t("horizontalDivider")]}
         instructions={t(canvasEditing ? "sheetNavigation" : "sheetReadNavigation")}
         tools={{ grid, toggleGrid, fitRequest, selectedId, select, editing: canvasEditing }}
       />
@@ -264,32 +268,6 @@ export function SheetSurface({
           {warning ?? (problem && t(problem))}
         </div>
       )}
-      <dialog
-        ref={help}
-        aria-label={t("help")}
-        style={{
-          maxWidth: "min(520px, calc(100% - 32px))",
-          border: `1px solid ${palette.line}`,
-          borderRadius: 8,
-          background: palette.paper,
-          color: palette.text,
-          padding: 12,
-        }}
-      >
-        <h2 style={{ margin: 0, fontSize: "1rem" }}>{t("help")}</h2>
-        <p>{t(canvasEditing ? "sheetNavigation" : "sheetReadNavigation")}</p>
-        {canvasEditing && (
-          <>
-            <p>{t("frameShortcuts")}</p>
-            <p>{t("splitShortcuts")}</p>
-            <p>{t("cropShortcuts")}</p>
-            <p>{t("historyShortcuts")}</p>
-          </>
-        )}
-        <button type="button" style={button} onClick={() => help.current?.close()}>
-          {t("closePreview")}
-        </button>
-      </dialog>
       <dialog
         ref={dialog}
         aria-label={t("preview")}

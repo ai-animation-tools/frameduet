@@ -7,18 +7,20 @@ import {
   type DragEvent,
   type HTMLAttributes,
   type KeyboardEvent as ReactKeyboardEvent,
+  type ComponentType,
 } from "react";
 import {
   sourceArea,
   type Composition,
   type Frame,
   type FrameContent,
+  type MemberKind,
   type Original,
   type ProjectDocument,
   type Reference,
   type SourceKind,
 } from "./document.js";
-import { FrameControls, type FrameAction } from "./FrameControls.js";
+import { CropControls, FrameControls, frameActions, type FrameAction } from "./FrameControls.js";
 import { alignFrame, fitFrame, withRect } from "./frameMotion.js";
 import type { Fit, Point } from "./geometry.js";
 import { messages } from "./messages.js";
@@ -35,6 +37,9 @@ import {
   splitFrame,
   updateFrame,
 } from "./sheet.js";
+import { CommandMenu, type Command, type MenuAnchor } from "./CommandMenu.js";
+import { IconButton } from "./IconButton.js";
+import { LibrarySection } from "./LibrarySection.js";
 import { MaterialButton } from "./MaterialButton.js";
 import type { MaterialTarget } from "./SheetCanvas.js";
 import { SheetControls } from "./SheetControls.js";
@@ -43,6 +48,13 @@ import type { WorkspaceImage } from "./sheetImages.js";
 import { SliceControls } from "./SliceControls.js";
 import type { SliceOutput } from "./SliceExport.js";
 import { SliceSurface } from "./SliceSurface.js";
+import {
+  sliceExportAll,
+  sliceExportFragment,
+  sliceExportSelected,
+  type SliceOutputActions,
+  type SurfaceViewActions,
+} from "./surfaceCommands.js";
 import { useSlice } from "./slice.js";
 import { layoutFrames, type LayoutGeometry } from "./layouts.js";
 import { AutoLayoutControls } from "./AutoLayoutControls.js";
@@ -54,6 +66,9 @@ import {
   deleteMaterial,
   libraryContents,
   materialUsage,
+  membersInSection,
+  moveMember,
+  sameMember,
 } from "./collections.js";
 import { CollectionPanel } from "./CollectionPanel.js";
 import { CollectionMembership } from "./CollectionMembership.js";
@@ -61,7 +76,6 @@ import { CollectionMembership } from "./CollectionMembership.js";
 const modes = ["assemble", "slice"] as const;
 
 const titleStyle: CSSProperties = { margin: 0, fontSize: "1rem", fontWeight: 700 };
-const subtitleStyle: CSSProperties = { margin: 0, fontSize: "0.875rem", fontWeight: 500 };
 
 type WorkspaceTheme = Record<"bg" | "paper" | "line" | "text" | "muted" | "primary" | "onPrimary", string>;
 
@@ -77,7 +91,16 @@ export interface WorkspaceEditing {
   layouts?: TemplateLibrary;
 }
 
+export interface WorkspaceMenus {
+  edit: readonly Command[];
+  view: readonly Command[];
+  help: readonly Command[];
+  files: readonly Command[];
+}
+
 export interface WorkspaceProps {
+  /** Оболочка может добавить меню приложения рядом с общими командами. */
+  menuBar?: ComponentType<{ menus: WorkspaceMenus; active: boolean }>;
   document: ProjectDocument;
   language: keyof typeof messages;
   theme: WorkspaceTheme;
@@ -129,13 +152,24 @@ function MaterialImage({
 }
 
 /** Общая компоновка редактора. Режим и открытые панели не входят в документ. */
-export function Workspace({ document, language, theme, library, editing, active = true }: WorkspaceProps) {
+export function Workspace({
+  document,
+  language,
+  theme,
+  library,
+  editing,
+  active = true,
+  menuBar: MenuBar,
+}: WorkspaceProps) {
   const [mode, setMode] = useState<(typeof modes)[number]>("assemble");
   const [libraryOpen, setLibraryOpen] = useState(true);
   const [inspectorOpen, setInspectorOpen] = useState(true);
   const [collectionId, selectCollection] = useState<string>();
   const [material, selectMaterial] = useState<Reference<SourceKind>>();
   const materialTarget = useRef<MaterialTarget>(null);
+  const [materialMenu, setMaterialMenu] = useState<{ source: Reference<SourceKind>; anchor: MenuAnchor }>();
+  const [membership, setMembership] = useState<Reference<MemberKind>>();
+  const [sheetMenu, setSheetMenu] = useState<MenuAnchor>();
   const [compositionId, selectComposition] = useState<string>();
   const [layoutPredecessors, setLayoutPredecessors] = useState<ReadonlyMap<string, string>>(() => new Map());
   const [frameSelection, selectFrame] = useState<FrameSelection>();
@@ -153,6 +187,16 @@ export function Workspace({ document, language, theme, library, editing, active 
   }
   const [noSpace, setNoSpace] = useState(false);
   const [full, setFull] = useState(false);
+  const [gridView, setGridView] = useState<{ target?: string; enabled: boolean }>();
+  const [canExport, setCanExport] = useState(false);
+  const [repeatCaption, setRepeatCaption] = useState("");
+  const repeatAction = useRef<() => void>(null);
+  const [sliceExportMask, setSliceExportMask] = useState(0);
+  const [exportMenu, setExportMenu] = useState<MenuAnchor>();
+  const helpDialog = useRef<HTMLDialogElement>(null);
+  const viewActions = useRef<SurfaceViewActions>(null);
+  const exportAction = useRef<() => void>(null);
+  const sliceExportActions = useRef<SliceOutputActions>(null);
   const root = useRef<HTMLDivElement>(null);
   let shownCompositionId = compositionId;
   let selectedSheet: Composition | undefined;
@@ -175,11 +219,15 @@ export function Workspace({ document, language, theme, library, editing, active 
         ? draft.sheet
         : sheet;
   const shownFrame = shownSheet?.frames.find(({ id }) => id === selectedFrame?.id);
+  const frameArea = shownFrame?.content && sourceArea(document, shownFrame.content.source);
   const area = material && sourceArea(document, material);
   const selected = area?.fragment ?? area?.original;
   const selectedImage = !area?.fragment && area && library?.imageSource(area.original.id);
   const sliceOriginal = area?.original ?? document.originals[0];
   const slice = useSlice(sliceOriginal);
+  const gridTarget = mode === "assemble" ? sheet?.id : sliceOriginal?.id;
+  const grid = gridView?.target === gridTarget && !!gridView?.enabled;
+  const toggleGrid = () => setGridView({ target: gridTarget, enabled: !grid });
   const collection = document.collections.find(({ id }) => id === collectionId);
   const tree = collectionTree(document.collections);
   const choices = collectionChoices(tree);
@@ -188,8 +236,7 @@ export function Workspace({ document, language, theme, library, editing, active 
   const materialOutside = collection && selected && !contents.materials.some(({ item }) => item === selected);
   const usage = material && selected && !materialOutside && materialUsage(document, material);
   const selectedCard = useRef<HTMLButtonElement>(null);
-  const usageId = useId();
-  const usageNote = useRef<HTMLParagraphElement>(null);
+
   const libraryPanel = useRef<HTMLElement>(null);
   const canvasPanel = useRef<HTMLElement>(null);
   const generatedLibraryId = useId();
@@ -280,13 +327,23 @@ export function Workspace({ document, language, theme, library, editing, active 
     setNoSpace(false);
   }
 
-  function removeMaterial() {
-    if (!active || !editing || !material || !selected || materialOutside) return;
-    if (usage) {
-      usageNote.current?.scrollIntoView({ block: "nearest" });
+  function usageReason(reason: ReturnType<typeof materialUsage>) {
+    return (
+      reason &&
+      t(reason.kind === "sheet" ? "usedOnSheet" : "usedByFragment").replace("{name}", () => reason.name)
+    );
+  }
+
+  function removeMaterial(source = material) {
+    if (
+      !active ||
+      !editing ||
+      !source ||
+      !contents.materials.some(({ item, kind }) => item.id === source.id && kind === source.kind)
+    )
       return;
-    }
-    editing.apply(deleteMaterial(material));
+    if (materialUsage(document, source)) return;
+    editing.apply(deleteMaterial(source));
     setNoSpace(false);
     // Карточка исчезнет. Фокус в библиотеке оставляет Ctrl+Z в истории проекта даже при нарезке.
     libraryPanel.current?.focus({ preventScroll: true });
@@ -389,6 +446,8 @@ export function Workspace({ document, language, theme, library, editing, active 
     } else if (action === "deleteFrame") {
       applyFrame(selectedFrame, null);
       chooseFrame(undefined);
+      // Кнопка в свойствах исчезает вместе с рамкой. Фокус на холсте сохраняет доступ к отмене.
+      canvasPanel.current?.focus({ preventScroll: true });
     } else if (action === "clearFrame" && selectedFrame.content) {
       applyFrame(selectedFrame, { ...selectedFrame, content: null });
     } else if (action === "bringFront" || action === "sendBack") {
@@ -442,13 +501,21 @@ export function Workspace({ document, language, theme, library, editing, active 
       !editing ||
       event.defaultPrevented ||
       !(event.target instanceof Element) ||
-      event.target.closest("input, textarea, select, [contenteditable], dialog")
+      event.target.closest("input, textarea, select, [contenteditable], dialog, [role=menu]")
     )
       return;
     const inLibrary = libraryPanel.current?.contains(event.target);
     const mod = event.ctrlKey || event.metaKey;
     if (event.key === "Delete") {
-      if (mode === "slice" && !inLibrary && slice) {
+      if (
+        mode === "slice" &&
+        !inLibrary &&
+        slice &&
+        !mod &&
+        !event.altKey &&
+        !event.shiftKey &&
+        !event.repeat
+      ) {
         event.preventDefault();
         slice.deleteSelected();
         return;
@@ -456,7 +523,9 @@ export function Workspace({ document, language, theme, library, editing, active 
       if (mod || event.altKey || event.shiftKey || event.repeat) return;
       if (event.target === selectedCard.current) {
         event.preventDefault();
-        removeMaterial();
+        if (usage && material)
+          setMaterialMenu({ source: material, anchor: { element: selectedCard.current! } });
+        else removeMaterial();
       } else if (
         mode === "assemble" &&
         selectedFrame &&
@@ -477,6 +546,142 @@ export function Workspace({ document, language, theme, library, editing, active 
     }
   }
 
+  const cropControls = crop && cropSource && (
+    <CropControls
+      frame={crop.base}
+      source={cropSource.rect}
+      content={crop.content}
+      button={buttonStyle}
+      t={t}
+      onChange={previewCrop}
+      onFit={changeFit}
+      onFinish={(accept) => {
+        endCrop(accept);
+        canvasPanel.current?.focus({ preventScroll: true });
+      }}
+    />
+  );
+  const menuSource = materialMenu?.source;
+  const menuUsage = menuSource && materialUsage(document, menuSource);
+  const menuSection = collection && menuSource ? membersInSection(collection, menuSource.kind) : [];
+  const menuIndex = menuSource ? menuSection.findIndex((entry) => sameMember(entry, menuSource)) : -1;
+  const membershipArea =
+    membership &&
+    (membership.kind === "composition"
+      ? document.compositions.find(({ id }) => id === membership.id)
+      : sourceArea(document, { kind: membership.kind, id: membership.id }));
+  const membershipName =
+    membershipArea &&
+    ("original" in membershipArea
+      ? (membershipArea.fragment ?? membershipArea.original).name
+      : membershipArea.name);
+  const sheetMembers = collection ? membersInSection(collection, "composition") : [];
+  const sheetMember = sheet && { kind: "composition" as const, id: sheet.id };
+  const sheetIndex = sheetMember ? sheetMembers.findIndex((entry) => sameMember(entry, sheetMember)) : -1;
+  function editSheet(current?: Composition) {
+    cancelEdits();
+    setNaming(current ? { sheet: current, name: current.name } : { name: sheet ? "" : t("firstSheet") });
+  }
+
+  const showLibrary = libraryOpen && !full;
+  const showInspector = inspectorOpen && !full;
+  const toggleLibrary = () => setLibraryOpen((open) => !open);
+  const toggleInspector = () => setInspectorOpen((open) => !open);
+  const undoCommand = {
+    label: t(mode === "slice" ? "undoProject" : "undo"),
+    disabled: !editing?.canUndo && !crop,
+    run: () => history("undo"),
+    shortcut: mode === "assemble" ? "Ctrl/⌘+Z" : undefined,
+  };
+  const redoCommand = {
+    label: t(mode === "slice" ? "redoProject" : "redo"),
+    disabled: !editing?.canRedo || !!crop,
+    run: () => history("redo"),
+    shortcut: mode === "assemble" ? "Ctrl/⌘+Shift+Z" : undefined,
+  };
+  const edit: Command[] = [undoCommand, redoCommand];
+  if (mode === "slice" && slice) {
+    edit.push(
+      {
+        label: t("undoMarkup"),
+        disabled: !slice.canUndo,
+        run: () => slice.history("undo"),
+        shortcut: "Ctrl/⌘+Z",
+      },
+      {
+        label: t("redoMarkup"),
+        disabled: !slice.canRedo,
+        run: () => slice.history("redo"),
+        shortcut: "Ctrl/⌘+Shift+Z",
+      },
+      {
+        label: t("deleteRegions"),
+        disabled: !slice.selectedIds.size,
+        run: slice.deleteSelected,
+        shortcut: "Delete",
+      },
+    );
+  } else if (mode === "assemble") {
+    edit.push(
+      ...frameActions.map((action) => ({
+        label: t(action),
+        disabled: !selectedFrame || !!crop || (action === "clearFrame" && !selectedFrame.content),
+        run: () => frameAction(action),
+      })),
+    );
+  }
+  const exportSheet = { label: t("export"), disabled: !canExport, run: () => exportAction.current?.() };
+  const fragmentExport = {
+    label: t("exportFragment"),
+    disabled: !(sliceExportMask & sliceExportFragment),
+    run: () => sliceExportActions.current?.fragment(),
+  };
+  const sliceExports: Command[] = [
+    {
+      label: t("exportAllRegions"),
+      disabled: !(sliceExportMask & sliceExportAll),
+      run: () => sliceExportActions.current?.all(),
+    },
+    {
+      label: t("exportSelectedRegions"),
+      disabled: !(sliceExportMask & sliceExportSelected),
+      run: () => sliceExportActions.current?.selected(),
+    },
+    ...(area?.fragment ? [fragmentExport] : []),
+  ];
+  const showHelp = () => helpDialog.current?.showModal();
+  const menus: WorkspaceMenus = {
+    edit,
+    view: [
+      { label: t("library"), pressed: showLibrary, run: toggleLibrary },
+      { label: t("inspector"), pressed: showInspector, run: toggleInspector },
+      { label: t("fitView"), disabled: !gridTarget, run: () => viewActions.current?.fit() },
+      { label: t("grid"), pressed: grid, disabled: !gridTarget, run: toggleGrid, shortcut: "G" },
+      { label: t("snap"), pressed: snap, disabled: !editing, run: () => setSnap((value) => !value) },
+      { label: t(full ? "exitFullView" : "fullView"), run: toggleFull },
+      ...(mode === "assemble"
+        ? [
+            {
+              label: t("preview"),
+              disabled: !sheet || !!crop || !!draft,
+              run: () => viewActions.current?.preview?.(),
+            },
+          ]
+        : []),
+    ],
+    help: [{ label: t("help"), run: showHelp }],
+    files: [
+      ...(library ? [{ label: t("addImages"), disabled: library.busy, run: library.onPick }] : []),
+      ...(mode === "assemble"
+        ? editing?.output
+          ? [exportSheet]
+          : []
+        : editing?.sliceOutput
+          ? sliceExports
+          : []),
+    ],
+  };
+
   return (
     <div
       ref={root}
@@ -493,71 +698,121 @@ export function Workspace({ document, language, theme, library, editing, active 
         background: theme.bg,
       }}
     >
-      <div
-        style={{
-          display: "grid",
-          gridTemplateColumns: "minmax(0, 1fr) auto minmax(0, 1fr)",
-          alignItems: "center",
-          gap: 12,
-          padding: "8px 12px",
-          background: theme.paper,
-          borderBottom: line,
-          fontSize: "0.875rem",
-        }}
-      >
-        <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-          <button
-            type="button"
-            style={buttonStyle}
-            aria-expanded={libraryOpen}
-            aria-controls={libraryId}
-            onClick={() => setLibraryOpen((open) => !open)}
-          >
-            {t(libraryOpen ? "hideLibrary" : "showLibrary")}
-          </button>
-          <h1 style={titleStyle}>{t("workspace")}</h1>
-        </div>
-        <div role="group" aria-label={t("mode")} style={{ display: "flex", gap: 4 }}>
-          {modes.map((value) => (
-            <button
-              key={value}
-              type="button"
-              aria-pressed={mode === value}
-              style={{
-                ...buttonStyle,
-                color: mode === value ? theme.onPrimary : theme.text,
-                background: mode === value ? theme.primary : theme.paper,
-              }}
-              onClick={() => {
-                if (value !== mode) {
-                  cancelEdits();
-                  slice?.cancel();
-                }
-                setMode(value);
-              }}
-            >
-              {t(value)}
-            </button>
-          ))}
-        </div>
-        <button
-          type="button"
-          style={{ ...buttonStyle, justifySelf: "end" }}
-          aria-expanded={inspectorOpen}
-          aria-controls={inspectorId}
-          onClick={() => setInspectorOpen((open) => !open)}
+      <header>
+        {MenuBar && (
+          <div hidden={full}>
+            <MenuBar menus={menus} active={active} />
+          </div>
+        )}
+        <div
+          style={{
+            display: "grid",
+            gridTemplateColumns: "minmax(0, 1fr) auto minmax(0, 1fr)",
+            alignItems: "center",
+            gap: 12,
+            padding: "8px 12px",
+            background: theme.paper,
+            borderBottom: line,
+            fontSize: "0.875rem",
+          }}
         >
-          {t(inspectorOpen ? "hideInspector" : "showInspector")}
-        </button>
-      </div>
+          <div style={{ display: "flex", alignItems: "center", gap: 5 }}>
+            <IconButton
+              icon="library"
+              label={t(libraryOpen ? "hideLibrary" : "showLibrary")}
+              style={buttonStyle}
+              aria-expanded={showLibrary}
+              aria-controls={libraryId}
+              onClick={toggleLibrary}
+              disabled={full}
+            />
+            {editing && (
+              <>
+                <IconButton
+                  icon="undo"
+                  label={undoCommand.label}
+                  style={buttonStyle}
+                  disabled={undoCommand.disabled}
+                  onClick={undoCommand.run}
+                />
+                <IconButton
+                  icon="redo"
+                  label={redoCommand.label}
+                  style={buttonStyle}
+                  disabled={redoCommand.disabled}
+                  onClick={redoCommand.run}
+                />
+              </>
+            )}
+            <h1 style={titleStyle}>{t("workspace")}</h1>
+          </div>
+          <div role="group" aria-label={t("mode")} style={{ display: "flex", gap: 4 }}>
+            {modes.map((value) => (
+              <button
+                key={value}
+                type="button"
+                aria-pressed={mode === value}
+                style={{
+                  ...buttonStyle,
+                  color: mode === value ? theme.onPrimary : theme.text,
+                  background: mode === value ? theme.primary : theme.paper,
+                }}
+                onClick={() => {
+                  if (value !== mode) {
+                    cancelEdits();
+                    slice?.cancel();
+                  }
+                  setMode(value);
+                }}
+              >
+                {t(value)}
+              </button>
+            ))}
+          </div>
+          <div style={{ display: "flex", justifyContent: "end", gap: 5 }}>
+            {mode === "assemble" && editing?.output && (
+              <button
+                type="button"
+                style={buttonStyle}
+                disabled={exportSheet.disabled}
+                onClick={exportSheet.run}
+              >
+                {exportSheet.label}
+              </button>
+            )}
+            {mode === "slice" && editing?.sliceOutput && (
+              <button
+                type="button"
+                style={buttonStyle}
+                disabled={!sliceExportMask}
+                aria-haspopup="menu"
+                aria-expanded={!!exportMenu}
+                onClick={(event) => setExportMenu({ element: event.currentTarget })}
+              >
+                {t("export")}
+              </button>
+            )}
+            <IconButton icon="help" label={t("keyboardHelp")} style={buttonStyle} onClick={showHelp} />
+            <IconButton
+              icon="inspector"
+              label={t(inspectorOpen ? "hideInspector" : "showInspector")}
+              style={buttonStyle}
+              aria-expanded={showInspector}
+              aria-controls={inspectorId}
+              onClick={toggleInspector}
+              disabled={full}
+            />
+          </div>
+        </div>
+      </header>
       <div
         style={{
           display: "grid",
           gridTemplateRows: "minmax(0, 1fr)",
           gridTemplateColumns: [
-            libraryOpen ? "clamp(194px, 21vw, 276px)" : "",
+            showLibrary ? "clamp(194px, 21vw, 276px)" : "",
             "minmax(0, 1fr)",
-            inspectorOpen ? "clamp(209px, 22vw, 284px)" : "",
+            showInspector ? "clamp(209px, 22vw, 284px)" : "",
           ].join(" "),
         }}
       >
@@ -565,7 +820,7 @@ export function Workspace({ document, language, theme, library, editing, active 
           ref={libraryPanel}
           tabIndex={-1}
           id={libraryId}
-          hidden={!libraryOpen}
+          hidden={!showLibrary}
           aria-label={t("library")}
           {...library?.dropTargetProps}
           onDragOver={(event) => {
@@ -578,10 +833,29 @@ export function Workspace({ document, language, theme, library, editing, active 
             event.preventDefault();
             library.onDropFiles(Array.from(event.dataTransfer.files));
           }}
-          style={{ ...panelStyle, borderInlineEnd: line }}
+          style={{
+            ...panelStyle,
+            display: showLibrary ? "grid" : undefined,
+            gridTemplateRows: "auto minmax(0, 1fr) auto",
+            gap: 8,
+            overflow: "hidden",
+            padding: 10,
+            borderInlineEnd: line,
+          }}
         >
-          <h2 style={titleStyle}>{t("library")}</h2>
-          <div style={{ display: "grid", gap: 16, marginTop: 16 }}>
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 6 }}>
+            <h2 style={titleStyle}>{t("library")}</h2>
+            {library && (
+              <IconButton
+                icon="add"
+                label={t(library.busy ? "importBusy" : "addImages")}
+                style={buttonStyle}
+                disabled={library.busy}
+                onClick={library.onPick}
+              />
+            )}
+          </div>
+          <div style={{ display: "grid", gap: 8, alignContent: "start", overflow: "auto", padding: 3 }}>
             <CollectionPanel
               tree={tree}
               selected={collection}
@@ -592,8 +866,22 @@ export function Workspace({ document, language, theme, library, editing, active 
               button={buttonStyle}
               t={t}
             />
-            <section aria-label={t("compositions")} style={{ display: "grid", gap: 6 }}>
-              <h3 style={subtitleStyle}>{t("compositions")}</h3>
+            <LibrarySection
+              title={t("compositions")}
+              button={buttonStyle}
+              action={
+                editing && (
+                  <IconButton
+                    icon="more"
+                    label={t("compositionActions")}
+                    style={buttonStyle}
+                    aria-haspopup="menu"
+                    aria-expanded={!!sheetMenu}
+                    onClick={(event) => setSheetMenu({ element: event.currentTarget })}
+                  />
+                )
+              }
+            >
               {contents.compositions.length === 0 ? (
                 <>
                   <p style={{ margin: 0, color: theme.muted }}>{t("noCompositions")}</p>
@@ -622,69 +910,12 @@ export function Workspace({ document, language, theme, library, editing, active 
                   ))}
                 </select>
               )}
-              {editing && (
-                <div style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>
-                  <button
-                    type="button"
-                    style={buttonStyle}
-                    onClick={() => {
-                      cancelEdits();
-                      setNaming({ name: sheet ? "" : t("firstSheet") });
-                    }}
-                  >
-                    {t("newSheet")}
-                  </button>
-                  {sheet && (
-                    <button
-                      type="button"
-                      style={buttonStyle}
-                      onClick={() => {
-                        cancelEdits();
-                        setNaming({ sheet, name: sheet.name });
-                      }}
-                    >
-                      {t("renameSheet")}
-                    </button>
-                  )}
-                </div>
-              )}
-              {editing && sheet && (
-                <CollectionMembership
-                  key={sheet.id}
-                  collections={document.collections}
-                  choices={choices}
-                  selected={collection}
-                  member={{ kind: "composition", id: sheet.id }}
-                  name={sheet.name}
-                  active={active}
-                  apply={editing.apply}
-                  button={buttonStyle}
-                  t={t}
-                />
-              )}
-            </section>
-            <section
-              aria-label={t("materials")}
-              style={{
-                display: "grid",
-                gap: 8,
-                minHeight: 140,
-                alignContent: "start",
-                padding: 8,
-                border: `1px dashed ${theme.line}`,
-                borderRadius: 6,
-              }}
-            >
-              <h3 style={subtitleStyle}>{t("materials")}</h3>
-              {library && (
-                <button type="button" style={buttonStyle} onClick={library.onPick} disabled={library.busy}>
-                  {t(library.busy ? "importBusy" : "addImages")}
-                </button>
-              )}
+            </LibrarySection>
+            <LibrarySection title={t("materials")} button={buttonStyle}>
               {contents.materials.length === 0 && (
                 <p style={{ margin: 0, color: theme.muted }}>{t("noMaterials")}</p>
               )}
-              {library && (
+              {library && (collection || contents.materials.length === 0) && (
                 <p style={{ margin: 0, color: theme.muted }}>
                   {t(collection ? "collectionImport" : "dropImages")}
                 </p>
@@ -695,7 +926,15 @@ export function Workspace({ document, language, theme, library, editing, active 
                     const imageSource = kind === "original" ? library?.imageSource(item.id) : undefined;
                     const pressed = material?.id === item.id && material.kind === kind;
                     return (
-                      <li key={`${kind}:${item.id}`} style={{ minWidth: 0 }}>
+                      <li
+                        key={`${kind}:${item.id}`}
+                        style={{
+                          minWidth: 0,
+                          display: "grid",
+                          gridTemplateColumns: editing ? "minmax(0, 1fr) 32px" : "minmax(0, 1fr)",
+                          gap: 3,
+                        }}
+                      >
                         <MaterialButton
                           name={item.name}
                           selected={pressed}
@@ -704,6 +943,11 @@ export function Workspace({ document, language, theme, library, editing, active 
                             active && editing && mode === "assemble" && sheet ? materialTarget : undefined
                           }
                           onPlace={(point, forceNew) => place({ kind, id: item.id }, { point, forceNew })}
+                          onMenu={
+                            editing
+                              ? (anchor) => setMaterialMenu({ source: { kind, id: item.id }, anchor })
+                              : undefined
+                          }
                           onClick={() => {
                             selectMaterial({ kind, id: item.id });
                             setNoSpace(false);
@@ -728,6 +972,21 @@ export function Workspace({ document, language, theme, library, editing, active 
                             />
                           )}
                         </MaterialButton>
+                        {editing && (
+                          <IconButton
+                            icon="more"
+                            label={`${t("materialActions")} · ${item.name}`}
+                            style={buttonStyle}
+                            aria-haspopup="menu"
+                            aria-expanded={menuSource?.id === item.id && menuSource.kind === kind}
+                            onClick={(event) =>
+                              setMaterialMenu({
+                                source: { kind, id: item.id },
+                                anchor: { element: event.currentTarget },
+                              })
+                            }
+                          />
+                        )}
                       </li>
                     );
                   })}
@@ -738,49 +997,36 @@ export function Workspace({ document, language, theme, library, editing, active 
                   {selected.name} ({t("outsideCollection")})
                 </span>
               )}
-              {editing && material && selected && mode === "assemble" && (
+            </LibrarySection>
+          </div>
+          {selected && area && (
+            <div style={{ display: "grid", gap: 4, borderTop: line, paddingTop: 8 }}>
+              <span style={{ color: theme.muted }}>{t("selectedMaterial")}</span>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 5 }}>
+                <strong>{selected.name}</strong>
+                {editing && material && materialOutside && (
+                  <IconButton
+                    icon="more"
+                    label={`${t("materialActions")} · ${selected.name}`}
+                    style={buttonStyle}
+                    aria-haspopup="menu"
+                    onClick={(event) =>
+                      setMaterialMenu({ source: material, anchor: { element: event.currentTarget } })
+                    }
+                  />
+                )}
+              </div>
+              <small aria-label={t("imageDimensions")}>
+                {area.rect.width} × {area.rect.height}
+              </small>
+              {editing && material && mode === "assemble" && (
                 <button type="button" style={buttonStyle} onClick={() => place(material)}>
                   {t("placeImage")}
                 </button>
               )}
-              {editing && material && selected && (
-                <CollectionMembership
-                  key={`${material.kind}:${material.id}`}
-                  collections={document.collections}
-                  choices={choices}
-                  selected={collection}
-                  member={material}
-                  name={selected.name}
-                  active={active}
-                  apply={editing.apply}
-                  button={buttonStyle}
-                  t={t}
-                />
-              )}
-              {editing && selected && !materialOutside && (
-                <>
-                  <button
-                    type="button"
-                    style={buttonStyle}
-                    disabled={!!usage}
-                    aria-describedby={usage ? usageId : undefined}
-                    onClick={removeMaterial}
-                  >
-                    {t("deleteMaterial")}
-                  </button>
-                  {usage && (
-                    <p id={usageId} ref={usageNote} style={{ margin: 0, color: theme.muted }}>
-                      {t(usage.kind === "sheet" ? "usedOnSheet" : "usedByFragment").replace(
-                        "{name}",
-                        () => usage.name,
-                      )}
-                    </p>
-                  )}
-                </>
-              )}
               {noSpace && mode === "assemble" && <p role="status">{t("noSpace")}</p>}
-            </section>
-          </div>
+            </div>
+          )}
         </aside>
         <section
           ref={canvasPanel}
@@ -789,7 +1035,15 @@ export function Workspace({ document, language, theme, library, editing, active 
           style={{ display: "grid", gridTemplateRows: "minmax(0, 1fr)", minWidth: 0, minHeight: 0 }}
         >
           {sheet && shownSheet && mode === "assemble" ? (
-            <div style={{ display: "grid", gridTemplateRows: "auto minmax(0, 1fr) auto", minHeight: 0 }}>
+            <div
+              style={{
+                display: "grid",
+                gridTemplateRows:
+                  showInspector || !crop ? "auto minmax(0, 1fr) auto" : "auto auto minmax(0, 1fr) auto",
+                minHeight: 0,
+              }}
+            >
+              {!showInspector && cropControls}
               <SheetSurface
                 key={sheet.id}
                 active={active}
@@ -802,6 +1056,14 @@ export function Workspace({ document, language, theme, library, editing, active 
                 language={language}
                 imageSource={library?.imageSource}
                 output={editing?.output}
+                grid={grid}
+                toggleGrid={toggleGrid}
+                viewActions={viewActions}
+                exportAction={exportAction}
+                exportAvailable={setCanExport}
+                repeatAction={repeatAction}
+                reportRepeatCaption={setRepeatCaption}
+                showRepeatButton={!showInspector}
                 selectedId={selectedFrame?.id}
                 select={chooseFrame}
                 applyRepeat={
@@ -859,6 +1121,11 @@ export function Workspace({ document, language, theme, library, editing, active 
               snap={snap}
               toggleSnap={() => setSnap((value) => !value)}
               output={editing?.sliceOutput}
+              grid={grid}
+              toggleGrid={toggleGrid}
+              viewActions={viewActions}
+              exportActions={sliceExportActions}
+              onExportMask={setSliceExportMask}
             />
           ) : (
             <div
@@ -876,9 +1143,14 @@ export function Workspace({ document, language, theme, library, editing, active 
               <div>
                 <p role="status">{t(mode === "assemble" ? "noComposition" : "noSheet")}</p>
                 {editing && active && mode === "assemble" && (
-                  <button type="button" style={buttonStyle} onClick={addBlankFrame}>
-                    {t("addFrame")}
-                  </button>
+                  <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "center", gap: 5 }}>
+                    <button type="button" style={buttonStyle} onClick={() => editSheet()}>
+                      {t("newSheet")}
+                    </button>
+                    <button type="button" style={buttonStyle} onClick={addBlankFrame}>
+                      {t("addFrame")}
+                    </button>
+                  </div>
                 )}
                 {full && (
                   <button type="button" style={buttonStyle} onClick={toggleFull}>
@@ -891,79 +1163,21 @@ export function Workspace({ document, language, theme, library, editing, active 
         </section>
         <aside
           id={inspectorId}
-          hidden={!inspectorOpen}
+          hidden={!showInspector}
           aria-label={t("inspector")}
           style={{ ...panelStyle, borderInlineStart: line }}
         >
           <h2 style={titleStyle}>{t("inspector")}</h2>
-          {editing && (
-            <div style={{ display: "flex", flexWrap: "wrap", gap: 4, marginTop: 16 }}>
-              <button
-                type="button"
-                style={buttonStyle}
-                disabled={!editing.canUndo && !crop}
-                onClick={() => history("undo")}
-              >
-                {t(mode === "slice" ? "undoProject" : "undo")}
-              </button>
-              <button
-                type="button"
-                style={buttonStyle}
-                disabled={!editing.canRedo || !!crop}
-                onClick={() => history("redo")}
-              >
-                {t(mode === "slice" ? "redoProject" : "redo")}
-              </button>
-            </div>
-          )}
+          {mode === "assemble" && showInspector && cropControls}
           {editing && mode === "assemble" && (
-            <div style={{ display: "grid", gap: 8, marginTop: 16 }}>
-              <TemplateControls
-                active={active}
-                sheet={sheet}
-                library={editing.layouts}
-                button={buttonStyle}
-                t={t}
-                newSheet={!!sheet?.frames.length}
-                apply={applyTemplate}
-              />
-              {(document.originals.length > 0 || document.fragments.length > 0) && (
-                <AutoLayoutControls
-                  document={document}
-                  active={active}
-                  newSheet={!!sheet?.frames.length}
-                  button={buttonStyle}
-                  t={t}
-                  apply={arrangeMaterials}
-                />
-              )}
-              {sheet && (
-                <SheetControls
-                  key={sheet.id}
-                  canvas={sheet.canvas}
-                  button={buttonStyle}
-                  t={t}
-                  onSize={(size) =>
-                    editing.apply(changeSheet(sheet.id, (current) => resizeSheet(current, size)))
-                  }
-                  onBackground={(background) =>
-                    editing.apply(
-                      changeSheet(sheet.id, (current) =>
-                        current.canvas.background === background
-                          ? current
-                          : { ...current, canvas: { ...current.canvas, background } },
-                      ),
-                    )
-                  }
-                />
-              )}
-              {selectedFrame && shownFrame && sheet && (
+            <div hidden={!!crop} style={crop ? undefined : { display: "grid", gap: 12, marginTop: 12 }}>
+              {selectedFrame && shownFrame && sheet && !crop && (
                 <FrameControls
-                  key={selectedFrame.id}
                   frame={shownFrame}
                   button={buttonStyle}
                   t={t}
-                  cropping={!!crop}
+                  number={sheet.frames.indexOf(selectedFrame) + 1}
+                  name={frameArea ? (frameArea.fragment ?? frameArea.original).name : undefined}
                   gap={splitGap}
                   setGap={setSplitGap}
                   onSplit={applySplit}
@@ -981,22 +1195,94 @@ export function Workspace({ document, language, theme, library, editing, active 
                   onCrop={() => beginCrop(selectedFrame)}
                 />
               )}
+              {sheet && (
+                <details open={!selectedFrame} key={selectedFrame ? "frame" : "canvas"}>
+                  <summary>{t("sheetSettings")}</summary>
+                  <SheetControls
+                    key={sheet.id}
+                    canvas={sheet.canvas}
+                    button={buttonStyle}
+                    t={t}
+                    onSize={(size) =>
+                      editing.apply(changeSheet(sheet.id, (current) => resizeSheet(current, size)))
+                    }
+                    onBackground={(background) =>
+                      editing.apply(
+                        changeSheet(sheet.id, (current) =>
+                          current.canvas.background === background
+                            ? current
+                            : { ...current, canvas: { ...current.canvas, background } },
+                        ),
+                      )
+                    }
+                  />
+                </details>
+              )}
+              {(document.originals.length > 0 || document.fragments.length > 0) && (
+                <AutoLayoutControls
+                  document={document}
+                  active={active}
+                  newSheet={!!sheet?.frames.length}
+                  button={buttonStyle}
+                  t={t}
+                  apply={arrangeMaterials}
+                />
+              )}
+              {editing.layouts && (
+                <details>
+                  <summary>{t("layoutTemplate")}</summary>
+                  <TemplateControls
+                    active={active}
+                    sheet={sheet}
+                    library={editing.layouts}
+                    button={buttonStyle}
+                    t={t}
+                    newSheet={!!sheet?.frames.length}
+                    apply={applyTemplate}
+                  />
+                </details>
+              )}
             </div>
+          )}
+          {mode === "assemble" && !crop && repeatCaption && (
+            <button
+              type="button"
+              style={{ ...buttonStyle, width: "100%", marginTop: 10 }}
+              disabled={!!draft}
+              onClick={() => repeatAction.current?.()}
+            >
+              {repeatCaption}
+            </button>
           )}
           {mode === "slice" && sliceOriginal && slice ? (
             <div style={{ marginTop: 16 }}>
               <p style={{ margin: 0 }}>{sliceOriginal.name}</p>
+              {area?.fragment && editing?.sliceOutput && (
+                <button
+                  type="button"
+                  style={{ ...buttonStyle, width: "100%", marginTop: 6 }}
+                  disabled={fragmentExport.disabled}
+                  onClick={fragmentExport.run}
+                >
+                  {fragmentExport.label}
+                </button>
+              )}
               {editing && (
                 <div key={sliceOriginal.id} style={{ marginTop: 16 }}>
-                  <TemplateControls
-                    active={active}
-                    sheet={slice.sheet}
-                    library={editing.layouts}
-                    button={buttonStyle}
-                    t={t}
-                    newSheet={false}
-                    apply={applyTemplate}
-                  />
+                  {editing.layouts && (
+                    <details>
+                      <summary>{t("layoutTemplate")}</summary>
+                      <TemplateControls
+                        active={active}
+                        sheet={slice.sheet}
+                        library={editing.layouts}
+                        button={buttonStyle}
+                        t={t}
+                        newSheet={false}
+                        apply={applyTemplate}
+                      />
+                    </details>
+                  )}
                   <SliceControls
                     active={active}
                     markup={slice}
@@ -1007,7 +1293,7 @@ export function Workspace({ document, language, theme, library, editing, active 
                 </div>
               )}
             </div>
-          ) : selected && area ? (
+          ) : selected && area && !selectedFrame ? (
             <div style={{ display: "grid", gap: 8, marginTop: 16 }}>
               {selectedImage && library && (
                 <MaterialImage
@@ -1028,6 +1314,121 @@ export function Workspace({ document, language, theme, library, editing, active 
           )}
         </aside>
       </div>
+      {exportMenu && (
+        <CommandMenu
+          label={t("export")}
+          anchor={exportMenu}
+          commands={sliceExports}
+          button={buttonStyle}
+          onClose={() => setExportMenu(undefined)}
+        />
+      )}
+      <dialog
+        ref={helpDialog}
+        aria-label={t("help")}
+        style={{
+          maxWidth: "min(520px, calc(100% - 32px))",
+          border: line,
+          borderRadius: 8,
+          background: theme.paper,
+          color: theme.text,
+        }}
+      >
+        <h2 style={titleStyle}>{t("help")}</h2>
+        <p>{t(mode === "slice" ? "sliceNavigation" : editing ? "sheetNavigation" : "sheetReadNavigation")}</p>
+        {editing && mode === "assemble" && (
+          <>
+            <p>{t("frameShortcuts")}</p>
+            <p>{t("splitShortcuts")}</p>
+            <p>{t("cropShortcuts")}</p>
+          </>
+        )}
+        {editing && <p>{t("historyShortcuts")}</p>}
+        <button type="button" style={buttonStyle} onClick={() => helpDialog.current?.close()}>
+          {t("closePreview")}
+        </button>
+      </dialog>
+      {editing && sheetMenu && (
+        <CommandMenu
+          label={t("compositionActions")}
+          anchor={sheetMenu}
+          button={buttonStyle}
+          onClose={() => setSheetMenu(undefined)}
+          commands={[
+            { label: t("newSheet"), run: () => editSheet() },
+            { label: t("renameSheet"), disabled: !sheet, run: () => editSheet(sheet) },
+            ...(sheetMember && choices.length
+              ? [{ label: t("sheetMembership"), run: () => setMembership(sheetMember) }]
+              : []),
+            ...(sheetMember && collection && sheetMembers.length > 1 && sheetIndex >= 0
+              ? [
+                  {
+                    label: t("memberEarlier"),
+                    disabled: sheetIndex === 0,
+                    run: () => editing.apply(moveMember(collection.id, sheetMember, -1)),
+                  },
+                  {
+                    label: t("memberLater"),
+                    disabled: sheetIndex === sheetMembers.length - 1,
+                    run: () => editing.apply(moveMember(collection.id, sheetMember, 1)),
+                  },
+                ]
+              : []),
+          ]}
+        />
+      )}
+      {editing && menuSource && (
+        <CommandMenu
+          label={t("materialActions")}
+          anchor={materialMenu.anchor}
+          button={buttonStyle}
+          onClose={() => setMaterialMenu(undefined)}
+          commands={[
+            ...(mode === "assemble" ? [{ label: t("placeImage"), run: () => place(menuSource) }] : []),
+            ...(choices.length
+              ? [{ label: t("materialMembership"), run: () => setMembership(menuSource) }]
+              : []),
+            ...(collection && menuSection.length > 1 && menuIndex >= 0
+              ? [
+                  {
+                    label: t("memberEarlier"),
+                    disabled: menuIndex === 0,
+                    run: () => editing.apply(moveMember(collection.id, menuSource, -1)),
+                  },
+                  {
+                    label: t("memberLater"),
+                    disabled: menuIndex === menuSection.length - 1,
+                    run: () => editing.apply(moveMember(collection.id, menuSource, 1)),
+                  },
+                ]
+              : []),
+            ...(contents.materials.some(
+              ({ item, kind }) => item.id === menuSource.id && kind === menuSource.kind,
+            )
+              ? [
+                  {
+                    label: t("deleteMaterial"),
+                    reason: usageReason(menuUsage),
+                    run: () => removeMaterial(menuSource),
+                  },
+                ]
+              : []),
+          ]}
+        />
+      )}
+      {editing && membership && membershipName && (
+        <CollectionMembership
+          collections={document.collections}
+          choices={choices}
+          member={membership}
+          name={membershipName}
+          active={active}
+          apply={editing.apply}
+          button={buttonStyle}
+          t={t}
+          onClosed={() => setMembership(undefined)}
+        />
+      )}
       <dialog
         ref={nameDialog}
         aria-label={t(naming?.sheet ? "renameSheet" : "newSheet")}

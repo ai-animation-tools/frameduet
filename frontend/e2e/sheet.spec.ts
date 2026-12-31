@@ -1,6 +1,6 @@
 import { readPNG } from "./png";
 import type { Locator, Page } from "@playwright/test";
-import { expect, open, test } from "./fixtures";
+import { command, reveal, expect, open, test } from "./fixtures";
 
 const samplePoints = [
   [0, 20],
@@ -182,7 +182,7 @@ test("обычный импорт, размер и фон полотна, отм
   await (
     await pending
   ).setFiles({ name: "markers.png", mimeType: "image/png", buffer: Buffer.from(png, "base64") });
-  await page.getByRole("button", { name: "markers.png" }).click();
+  await page.getByRole("button", { name: "markers.png", exact: true }).click();
   await page.getByRole("button", { name: "Add to sheet" }).click();
   await page.getByRole("button", { name: "Full screen", exact: true }).click();
   const exit = page.getByRole("button", { name: "Exit full screen" });
@@ -192,6 +192,7 @@ test("обычный импорт, размер и фон полотна, отм
   await expect(exit).toBeVisible();
   await exit.click();
   await page.getByRole("button", { name: "Redo" }).click();
+  await reveal(page, "Canvas settings");
   const ratio = page.getByRole("combobox", { name: "Aspect ratio" });
   await expect(ratio).toHaveValue("16:9");
   await ratio.selectOption("9:16");
@@ -220,7 +221,7 @@ test("обычный импорт, размер и фон полотна, отм
   await page.getByRole("spinbutton", { name: "Height, px", exact: true }).fill("201");
   await page.getByRole("button", { name: "Apply size" }).click();
   await expect(ratio).toHaveValue("");
-  await page.getByRole("tab", { name: "Settings" }).click();
+  await command(page, "Settings");
   await page.getByRole("tab", { name: "Editor" }).click();
   expect(
     await exportPixels(page, save, [
@@ -252,7 +253,7 @@ function assembly(page: Page) {
     selection,
     at,
     async newSheet(name: string, width: number, height: number) {
-      await button("New sheet").click();
+      await command(page, "New sheet");
       await page.getByRole("textbox", { name: "Sheet name" }).fill(name);
       await button("Create sheet").click();
       await input("Width, px").fill(String(width));
@@ -261,6 +262,7 @@ function assembly(page: Page) {
       await expect(page.getByLabel("Canvas size")).toHaveText(`${width} × ${height}`);
     },
     async rect(x: number, y: number, width: number, height: number) {
+      await reveal(page, "Geometry");
       for (const [label, value] of [
         ["X, px", x],
         ["Y, px", y],
@@ -276,6 +278,7 @@ function assembly(page: Page) {
       await page.mouse.click(point.x, point.y);
     },
     async split(axis: "x" | "y", offset?: number) {
+      await reveal(page, "Division");
       if (offset !== undefined) await input("Line offset from left or top, px").fill(String(offset));
       await button(axis === "x" ? "Split vertically" : "Split horizontally").click();
     },
@@ -350,7 +353,7 @@ test("два именованных листа используют общую �
   await editor.button("Add frame").click();
   await editor.rect(15, 20, 100, 100);
   await editor.drop("red.png", 45, 50);
-  await expect(page.getByText("Frame selected", { exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Frame 01", exact: true })).toBeVisible();
   expect(
     await editor.export([
       [20, 25],
@@ -361,24 +364,34 @@ test("два именованных листа используют общую �
   await editor.drop("blue.png", 45, 50, "cancel");
   expect((await editor.export([[20, 25]])).pixels).toEqual([red]);
   await editor.drop("blue.png", 45, 50);
+  await reveal(page, "Geometry");
   await expect(editor.input("X, px")).toHaveValue("15");
   await expect(editor.input("Frame width, px")).toHaveValue("100");
   expect((await editor.export([[20, 25]])).pixels).toEqual([blue]);
-  await editor.button("Clear frame").click();
+  const clearFrame = editor.button("Clear frame");
+  await clearFrame.hover();
+  await expect(page.getByRole("tooltip")).toContainText("keep the frame");
+  await expect(clearFrame).toHaveAccessibleDescription(/Delete/);
+  await clearFrame.click();
+  await editor.button("Delete frame").focus();
+  await expect(page.getByRole("tooltip")).toContainText("empty frame");
   await expect(page.getByText("Empty frame", { exact: true })).toBeVisible();
   expect((await editor.export([[20, 25]])).pixels).toEqual([clear]);
   await editor.drop("red.png", 45, 50);
 
   await editor.drop("blue.png", 70, 70, "before");
+  await reveal(page, "Geometry");
   await expect(editor.input("Frame width, px")).toHaveValue("136");
   await editor.button("Undo").click();
   await editor.drop("blue.png", 70, 70, "during");
   expect((await editor.export([[70, 70]])).pixels).toEqual([blue]);
   await editor.click(70, 70);
+  await reveal(page, "Geometry");
   await expect(editor.input("Frame width, px")).toHaveValue("136");
   await editor.button("Send to back").click();
   expect((await editor.export([[70, 70]])).pixels).toEqual([red]);
   await editor.click(70, 70);
+  await reveal(page, "Geometry");
   await expect(editor.input("Frame width, px")).toHaveValue("100");
   await editor.button("Send to back").click();
   expect((await editor.export([[70, 70]])).pixels).toEqual([blue]);
@@ -393,7 +406,7 @@ test("два именованных листа используют общую �
   await editor.button("red.png").click();
   await editor.button("Add to sheet").click();
   await editor.rect(10, 80, 80, 80);
-  await editor.button("Rename sheet").click();
+  await command(page, "Rename sheet");
   await page.getByRole("textbox", { name: "Sheet name" }).fill("Poster");
   await editor.button("Save name").click();
   expect(
@@ -403,10 +416,11 @@ test("два именованных листа используют общую �
     ]),
   ).toEqual({ width: 200, height: 300, pixels: [red, clear] });
 
-  await page.getByRole("tab", { name: "Settings" }).click();
+  await command(page, "Settings");
   await page.keyboard.press("Control+z");
   await page.getByRole("tab", { name: "Editor" }).click();
   await expect(editor.selection.locator("option:checked")).toHaveText("Poster");
+  await reveal(page, "Canvas settings");
   await page.getByRole("combobox", { name: "Aspect ratio" }).selectOption("1:1");
   expect(
     await editor.export([
@@ -433,6 +447,7 @@ test("три деления и один общий жест сохраняют �
   await editor.newSheet("Divisions", 300, 200);
   await editor.button("Add frame").click();
   await editor.rect(0, 0, 300, 200);
+  await reveal(page, "Division");
   await editor.input("Gap centered on line, px").fill("0");
   await editor.split("x", 100);
   await expect(width).toHaveValue("100");
@@ -444,6 +459,7 @@ test("три деления и один общий жест сохраняют �
   await editor.canvas.press("Control+z");
   await expect(width).toHaveValue("200");
   await editor.canvas.press("Control+z");
+  await reveal(page, "Geometry");
   await expect(editor.input("Frame height, px")).toHaveValue("200");
   await editor.canvas.press("Control+Shift+z");
   await editor.canvas.press("Control+Shift+z");
@@ -478,6 +494,28 @@ test("три деления и один общий жест сохраняют �
   await editor.click(43, 42);
   await editor.divider([100, 52], [246, 52]);
   await expect(width).toHaveValue("199");
+});
+
+test("выделенная общая граница доступна по Tab и перемещается одним шагом отмены", async ({ page }) => {
+  await open(page, "/", { lang: "en", theme: "dark" });
+  const editor = assembly(page);
+  await editor.newSheet("Shared boundary", 300, 200);
+  await editor.button("Add frame").click();
+  await editor.rect(0, 0, 300, 200);
+  await editor.split("x");
+  await editor.click(35, 40);
+  await reveal(page, "Geometry");
+  const width = editor.input("Frame width, px");
+  await expect(width).toHaveValue("148");
+  const canvas = page.getByRole("group", { name: "Editor canvas", exact: true });
+  await canvas.focus();
+  await page.keyboard.press("Tab");
+  const edge = canvas.getByRole("button", { name: "Vertical shared edge", exact: true });
+  await expect(edge).toBeFocused();
+  await edge.press("ArrowRight");
+  await expect(width).toHaveValue("149");
+  await edge.press("Control+z");
+  await expect(width).toHaveValue("148");
 });
 
 test("раскладки 02 и 05 строятся делениями и сохраняют источники и зазор при перетаскивании", async ({
@@ -530,6 +568,7 @@ test("раскладки 02 и 05 строятся делениями и сох�
   await expect(width).toHaveValue("782");
   await editor.click(1040, 240);
   await editor.split("y", 544);
+  await reveal(page, "Geometry");
   await expect(editor.input("Frame height, px")).toHaveValue("542");
   await editor.split("x", 567);
   await expect(width).toHaveValue("565");
@@ -635,11 +674,13 @@ test("деление фото оставляет прежние пиксели �
   await expect(page.getByRole("status")).toContainText("Fill the frame first.");
   expect(await editor.export(samples)).toEqual(before);
   await editor.split("x");
+  await reveal(page, "Geometry");
   await expect(editor.input("Frame width, px")).toHaveValue("38");
   expect((await editor.export(samples)).pixels).toEqual(
     before.pixels.map((pixel, index) => (index === 2 ? clear : pixel)),
   );
   await editor.canvas.press("Control+z");
+  await reveal(page, "Geometry");
   await expect(editor.input("Frame width, px")).toHaveValue("80");
   await editor.button("Fill frame").click();
   const coverSamples = [
@@ -650,6 +691,7 @@ test("деление фото оставляет прежние пиксели �
   ];
   const cover = await editor.export(coverSamples);
   await editor.split("y");
+  await reveal(page, "Geometry");
   await expect(editor.input("Frame height, px")).toHaveValue("38");
   expect((await editor.export(coverSamples)).pixels).toEqual(
     cover.pixels.map((pixel, index) => (index === 2 ? clear : pixel)),
@@ -687,21 +729,27 @@ test("жесты рамки привязываются в координатах
 
   await editor.button("Grid").click();
   await drag([125, 75], [161, 75]);
+  await reveal(page, "Geometry");
   await expect(editor.input("X, px")).toHaveValue("112.5");
   await editor.canvas.press("Control+z");
   await editor.button("Grid").click();
   await drag([125, 75], [198, 75]);
+  await reveal(page, "Geometry");
   await expect(editor.input("X, px")).toHaveValue("150");
   await editor.canvas.press("Control+z");
+  await reveal(page, "Geometry");
   await expect(editor.input("X, px")).toHaveValue("75");
   await editor.canvas.press("Control+Shift+z");
+  await reveal(page, "Geometry");
   await expect(editor.input("X, px")).toHaveValue("150");
   await editor.canvas.press("Control+z");
   await drag([125, 75], [198, 75], { alt: true });
   await value("X, px", 148);
   await editor.canvas.press("Control+z");
   await drag([125, 75], [165, 90], { cancel: true });
+  await reveal(page, "Geometry");
   await expect(editor.input("X, px")).toHaveValue("75");
+  await reveal(page, "Geometry");
   await expect(editor.input("Y, px")).toHaveValue("50");
 
   const pointer = await editor.at(150, 100);
@@ -716,6 +764,7 @@ test("жесты рамки привязываются в координатах
   await drag([225, 100], [255, 100], { alt: true });
   await value("Frame width, px", 180);
   await value("Frame height, px", 100);
+  await reveal(page, "Geometry");
   const width = Number(await editor.input("Frame width, px").inputValue());
   await drag([75 + width, 150], [75 + width + 15, 175], { alt: true });
   await value("Frame width, px", 195);
@@ -732,7 +781,7 @@ test("жесты рамки привязываются в координатах
   await page.getByRole("combobox", { name: "Align frame" }).selectOption({ label: "To right edge" });
   await expect(x).toHaveValue("219");
 
-  await editor.button("Help").click();
+  await editor.button("Editor shortcuts").click();
   const help = page.getByRole("dialog", { name: "Help" });
   await expect(help).toContainText("Hold Alt to pause snapping");
   await expect(help).toContainText("Shift+Z");
@@ -852,6 +901,7 @@ test("неприменённые числа остаются у своего л�
   await expect(width).toHaveValue("300");
   await editor.button("Add frame").click();
   const x = editor.input("X, px");
+  await reveal(page, "Geometry");
   await x.fill("24");
   await editor.button("Add frame").click();
   await expect(x).toHaveValue("75");

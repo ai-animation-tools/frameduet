@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import type { Download, Page } from "@playwright/test";
 import { readPNG, stripeSheet, stripColors } from "./png";
-import { expect, open, test } from "./fixtures";
+import { command, reveal, expect, open, test } from "./fixtures";
 
 test.use({ viewport: { width: 960, height: 600 } });
 
@@ -41,20 +41,20 @@ function editor(page: Page) {
       await expect(materials.getByRole("listitem")).toHaveText(files.map(({ name }) => name));
     },
     async collection(name: string) {
-      await button("New collection").click();
+      await command(page, "New collection");
       await page.getByRole("textbox", { name: "Collection name" }).fill(name);
       await button("Create collection").click();
       await expect(button(name)).toHaveAttribute("aria-pressed", "true");
       await button("All library items").click();
     },
     async link(kind: "Material collections" | "Sheet collections", ...names: string[]) {
-      await button(kind).click();
+      await command(page, kind);
       const links = dialog(kind);
       for (const name of names) await links.getByRole("checkbox", { name, exact: true }).check();
       await links.getByRole("button", { name: "Save links" }).click();
     },
     async newSheet(name: string, width: number, height: number) {
-      await button("New sheet").click();
+      await command(page, "New sheet");
       await page.getByRole("textbox", { name: "Sheet name" }).fill(name);
       await button("Create sheet").click();
       await input("Width, px").fill(String(width));
@@ -70,6 +70,7 @@ function editor(page: Page) {
       await expect(options).toBeHidden();
     },
     async saveTemplate(name: string) {
+      await reveal(page, "Layout template");
       await button("Save as template").click();
       const form = dialog("Save as template");
       await form.getByRole("textbox", { name: "Template name" }).fill(name);
@@ -140,8 +141,7 @@ test("три формата, автораскладка, общая границ
   const items = ui.materials.getByRole("listitem");
   await expect(items).toHaveText(names);
   await ui.button("green.jpg").press("Enter");
-  const earlier = ui.materials.getByRole("button", { name: "Move earlier" });
-  await earlier.press("Enter");
+  await command(page, "Move earlier");
   await expect(items).toHaveText(["green.jpg", "red.png", "blue.webp"]);
   await ui.button("green.jpg").press("Control+z");
   await expect(items).toHaveText(names);
@@ -149,6 +149,7 @@ test("три формата, автораскладка, общая границ
   await ui.newSheet("Contact sheet", 360, 120);
   await ui.arrange(...names);
   await ui.selectAt(50, 60);
+  await reveal(page, "Geometry");
   const width = ui.input("Frame width, px");
   await expect(width).toHaveValue("117");
   await ui.canvas.press("g");
@@ -197,6 +198,7 @@ test("три формата, автораскладка, общая границ
   await expect(repeats).toHaveCount(0);
 
   await ui.button("All library items").click();
+  await reveal(page, "Layout template");
   await ui.button("Apply to a new sheet").click();
   await expect(ui.compositions.locator("option:checked")).toHaveText("Triptych");
   for (const [x, name] of [
@@ -252,15 +254,22 @@ test("нарезка без сохранения, два фрагмента и �
   await expect(region(6)).toBeVisible();
 
   await ui.selectAt(40, 50);
+  await reveal(page, "Geometry");
+  await reveal(page, "Geometry");
   await expect(ui.input("Frame width, px")).toHaveValue("100");
+  await reveal(page, "Division");
   await ui.input("Gap centered on line, px").fill("0");
   await ui.input("Line offset from left or top, px").fill("42");
+  await reveal(page, "Division");
   await ui.button("Split vertically").click();
   await expect(region(7)).toBeVisible();
   await ui.divider([46, 27], [56, 27]);
   await ui.selectAt(30, 50);
+  await reveal(page, "Geometry");
   await expect.poll(async () => Number(await ui.input("Frame width, px").inputValue())).toBeGreaterThan(49);
   await ui.selectAt(145, 54);
+  await reveal(page, "Geometry");
+  await reveal(page, "Geometry");
   await expect(ui.input("Frame width, px")).toHaveValue("100");
   await ui.canvas.press("Control+z");
   await ui.canvas.press("Control+z");
@@ -269,7 +278,7 @@ test("нарезка без сохранения, два фрагмента и �
 
   const downloads: Download[] = [];
   page.on("download", (file) => downloads.push(file));
-  await ui.button("Export all regions").click();
+  await command(page, "Export all regions");
   await expect.poll(() => downloads.length).toBe(6);
   for (const [i, file] of downloads.entries()) {
     expect(file.suggestedFilename()).toBe(`stripes-0${i + 1}.png`);
@@ -290,7 +299,7 @@ test("нарезка без сохранения, два фрагмента и �
   }
   await region(2).check();
   await region(5).check();
-  await ui.button("Export selected regions").click();
+  await command(page, "Export selected regions");
   await expect.poll(() => downloads.length).toBe(8);
   expect(downloads.slice(6).map((file) => file.suggestedFilename())).toEqual([
     "stripes-02.png",
@@ -332,6 +341,7 @@ test("нарезка без сохранения, два фрагмента и �
   });
 
   await ui.saveTemplate("Tile pair");
+  await reveal(page, "Layout template");
   await ui.button("Apply to a new sheet").click();
   await ui.selectAt(80, 68);
   await ui.button("Blue window").click();
@@ -349,7 +359,8 @@ test("нарезка без сохранения, два фрагмента и �
   await ui.canvas.press("Control+s");
   const draft = page.getByText("Unsaved changes. Recovery draft ready.");
   await expect(draft).toBeHidden();
-  await expect(page.getByText("/mock/project-1/project.frameduet")).toBeVisible();
+  await expect(page.getByTitle("/mock/project-1/project.frameduet")).toBeVisible();
+  await reveal(page, "Layout template");
   await ui.button("Apply to a new sheet").click();
   await ui.selectAt(80, 68);
   await ui.button("Purple tile").click();
@@ -360,16 +371,16 @@ test("нарезка без сохранения, два фрагмента и �
   await ui.dialog("Delete template").getByRole("button", { name: "Delete", exact: true }).click();
   await expect(ui.template.getByRole("option", { name: "Tile pair" })).toHaveCount(0);
 
-  await ui.button("New project").click();
+  await command(page, "New project");
   const unsaved = ui.dialog("Save changes?");
   await expect(unsaved.getByRole("button", { name: "Cancel", exact: true })).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(unsaved).toBeHidden();
   await expect(draft).toBeVisible();
-  await ui.button("New project").click();
+  await command(page, "New project");
   await unsaved.getByRole("button", { name: "Don’t save", exact: true }).click();
   await expect(ui.button("Blue window")).toHaveCount(0);
-  await ui.button("Open project").click();
+  await command(page, "Open project");
   await expect(ui.materials.getByRole("listitem")).toHaveText(["stripes.png", "Blue window", "Purple tile"]);
   await expect(ui.compositions.getByRole("option")).toHaveText(["Recovered tiles", "Tile pair"]);
   await expect(ui.template.getByRole("option", { name: "Tile pair" })).toHaveCount(0);

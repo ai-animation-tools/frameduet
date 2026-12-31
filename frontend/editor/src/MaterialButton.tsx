@@ -1,4 +1,5 @@
 import { useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
+import type { MenuAnchor } from "./CommandMenu.js";
 import type { Point } from "./geometry.js";
 import type { MaterialTarget } from "./SheetCanvas.js";
 
@@ -8,6 +9,7 @@ interface MaterialButtonProps {
   target?: RefObject<MaterialTarget | null>;
   onPlace: (point: Point, forceNew: boolean) => void;
   onClick: () => void;
+  onMenu?: (menu: MenuAnchor) => void;
   ref?: RefObject<HTMLButtonElement | null>;
   style: CSSProperties;
   children: ReactNode;
@@ -21,6 +23,7 @@ export function MaterialButton({
   target,
   onPlace,
   onClick,
+  onMenu,
   ref,
   style,
   children,
@@ -41,7 +44,13 @@ export function MaterialButton({
       ref={ref}
       title={name}
       aria-pressed={selected}
-      aria-keyshortcuts={ref ? "Delete" : undefined}
+      aria-keyshortcuts={onMenu ? "Delete Shift+F10" : undefined}
+      aria-haspopup={onMenu ? "menu" : undefined}
+      onContextMenu={(event) => {
+        if (!onMenu) return;
+        event.preventDefault();
+        onMenu({ element: event.currentTarget, point: { x: event.clientX, y: event.clientY } });
+      }}
       onClick={onClick}
       onPointerDown={(event) => {
         if (event.button !== 0 || !event.isPrimary) return;
@@ -66,6 +75,10 @@ export function MaterialButton({
       onLostPointerCapture={cancel}
       onPointerCancel={cancel}
       onKeyDown={(event) => {
+        if (onMenu && (event.key === "ContextMenu" || (event.shiftKey && event.key === "F10"))) {
+          event.preventDefault();
+          onMenu({ element: event.currentTarget });
+        }
         if (event.key === "Escape") cancel();
         if (event.key === "Delete" && pointer.current !== null) event.preventDefault();
       }}

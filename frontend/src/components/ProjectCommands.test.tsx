@@ -17,7 +17,8 @@ test("отмена и отказ записи оставляют правки, �
   await screen.findByText("Изменения не сохранены. Черновик готов.");
   expect(source.writeProjectDraft).toHaveBeenLastCalledWith(0, 1, store.getState().document);
 
-  await user.click(screen.getByRole("button", { name: "Открыть проект" }));
+  await user.click(screen.getByRole("button", { name: "Файл" }));
+  await user.click(screen.getByRole("menuitem", { name: "Открыть проект" }));
   const dialog = screen.getByRole("dialog", { name: "Сохранить изменения?" });
   source.saveProject.mockResolvedValueOnce({ path: "", recoveryFailed: false });
   await user.click(within(dialog).getByRole("button", { name: "Сохранить" }));

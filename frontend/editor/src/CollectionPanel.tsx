@@ -1,4 +1,7 @@
 import { useEffect, useId, useRef, useState, type CSSProperties } from "react";
+import { CommandMenu, type MenuAnchor } from "./CommandMenu.js";
+import { IconButton } from "./IconButton.js";
+import { LibrarySection } from "./LibrarySection.js";
 import { collectionChoices, deleteCollection, saveCollection, type CollectionBranch } from "./collections.js";
 import type { Collection } from "./document.js";
 import type { DocumentChange } from "./history.js";
@@ -92,6 +95,7 @@ export function CollectionPanel({
   const dialog = useRef<HTMLDialogElement>(null);
   const allItems = useRef<HTMLButtonElement>(null);
   const [form, setForm] = useState<CollectionForm>();
+  const [menu, setMenu] = useState<MenuAnchor>();
   const [deleting, setDeleting] = useState(false);
   const descriptionId = useId();
   const deletingCollection = deleting && selected?.id === form?.id ? selected : undefined;
@@ -104,39 +108,51 @@ export function CollectionPanel({
   }, [active, form]);
 
   return (
-    <section aria-label={t("collections")} style={{ display: "grid", gap: 6, minWidth: 0 }}>
-      <h3 style={{ margin: 0, fontSize: "0.875rem", fontWeight: 500 }}>{t("collections")}</h3>
-      <button
-        ref={allItems}
-        type="button"
-        style={filterStyle(style, !selected)}
-        aria-pressed={!selected}
-        onClick={() => select()}
+    <>
+      <LibrarySection
+        title={t("collections")}
+        button={button}
+        action={
+          apply && (
+            <IconButton
+              icon="more"
+              label={t("collectionActions")}
+              style={button}
+              aria-haspopup="menu"
+              aria-expanded={!!menu}
+              onClick={(event) => setMenu({ element: event.currentTarget })}
+            />
+          )
+        }
       >
-        {t("allLibrary")}
-      </button>
-      {tree.length ? (
-        <div style={{ overflow: "auto", maxHeight: 145, padding: 2 }}>
-          <Branches branches={tree} selected={selected} select={select} style={style} />
-        </div>
-      ) : (
-        <p style={{ margin: 0, color: theme.muted }}>{t("noCollections")}</p>
-      )}
-      {apply && (
-        <div style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>
-          <button
-            type="button"
-            style={button}
-            onClick={() => setForm({ name: "", parentId: selected?.id ?? null })}
-          >
-            {t("newCollection")}
-          </button>
-          {selected && (
-            <button type="button" style={button} onClick={() => setForm(selected)}>
-              {t("editCollection")}
-            </button>
-          )}
-        </div>
+        <button
+          ref={allItems}
+          type="button"
+          style={filterStyle(style, !selected)}
+          aria-pressed={!selected}
+          onClick={() => select()}
+        >
+          {t("allLibrary")}
+        </button>
+        {tree.length ? (
+          <div style={{ overflow: "auto", maxHeight: 145, padding: 2 }}>
+            <Branches branches={tree} selected={selected} select={select} style={style} />
+          </div>
+        ) : (
+          <p style={{ margin: 0, color: theme.muted }}>{t("noCollections")}</p>
+        )}
+      </LibrarySection>
+      {menu && (
+        <CommandMenu
+          label={t("collectionActions")}
+          anchor={menu}
+          button={button}
+          onClose={() => setMenu(undefined)}
+          commands={[
+            { label: t("newCollection"), run: () => setForm({ name: "", parentId: selected?.id ?? null }) },
+            { label: t("editCollection"), disabled: !selected, run: () => setForm(selected) },
+          ]}
+        />
       )}
       <dialog
         ref={dialog}
@@ -226,7 +242,7 @@ export function CollectionPanel({
           </form>
         ) : null}
       </dialog>
-    </section>
+    </>
   );
 }
 

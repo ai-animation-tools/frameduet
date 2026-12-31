@@ -1,4 +1,4 @@
-import { expect, open, test } from "./fixtures";
+import { command, expect, open, test } from "./fixtures";
 
 test("фильтр, несколько связей, порядок и удаление коллекции", async ({ page }) => {
   await page.setViewportSize({ width: 960, height: 600 });
@@ -12,12 +12,18 @@ test("фильтр, несколько связей, порядок и удал�
   const parentField = page.getByRole("combobox", { name: "Parent collection" });
 
   async function createCollection(name: string) {
-    await branch("New collection").click();
+    await command(page, "New collection");
     await page.getByRole("textbox", { name: "Collection name" }).fill(name);
     await button("Create collection").click();
     await expect(branch(name)).toHaveAttribute("aria-pressed", "true");
   }
 
+  await branch("Collections").click();
+  await command(page, "New collection");
+  await expect(page.getByRole("textbox", { name: "Collection name" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(branch("Collection actions")).toBeFocused();
+  await branch("Collections").click();
   await createCollection("Parent");
   await button("Slice").click();
   await button("Undo project change").click();
@@ -30,16 +36,16 @@ test("фильтр, несколько связей, порядок и удал�
   await branch("Parent").click();
   await createCollection("Second");
   await branch("First").click();
-  await branch("Edit collection").click();
+  await command(page, "Edit collection");
   await parentField.selectOption({ label: "Parent / Second" });
   await button("Save collection").click();
   await branch("Parent").click();
-  await branch("Edit collection").click();
+  await command(page, "Edit collection");
   await expect(parentField.getByRole("option")).toHaveText(["Top level"]);
   await page.getByRole("textbox", { name: "Collection name" }).fill("Renamed parent");
   await button("Save collection").click();
   await branch("First").click();
-  await branch("Edit collection").click();
+  await command(page, "Edit collection");
   await parentField.selectOption({ label: "Renamed parent" });
   await button("Save collection").click();
 
@@ -60,7 +66,7 @@ test("фильтр, несколько связей, порядок и удал�
     item: "Material collections" | "Sheet collections",
     changes: Record<string, boolean>,
   ) {
-    await button(item).click();
+    await command(page, item);
     const dialog = page.getByRole("dialog", { name: item });
     for (const [label, selected] of Object.entries(changes)) {
       await dialog.getByRole("checkbox", { name: label, exact: true }).setChecked(selected);
@@ -93,7 +99,7 @@ test("фильтр, несколько связей, порядок и удал�
   await branch("First").click();
   await expect(compositions.locator("option")).toHaveText(["Sheet 1"]);
   await expect(materials.getByRole("listitem")).toHaveText(["Photo.png", "Detail"]);
-  await materials.getByRole("button", { name: "Move earlier" }).click();
+  await command(page, "Move earlier");
   await expect(materials.getByRole("listitem")).toHaveText(["Detail", "Photo.png"]);
   await setLinks("Material collections", { "Renamed parent / First": false });
   await setLinks("Sheet collections", { "Renamed parent / First": false });
@@ -104,7 +110,7 @@ test("фильтр, несколько связей, порядок и удал�
   await branch("Second").click();
   await expect(button("Detail")).toBeVisible();
   await expect(compositions.locator("option")).toHaveText(["Sheet 1"]);
-  await button("New sheet").click();
+  await command(page, "New sheet");
   await page.getByRole("textbox", { name: "Sheet name" }).fill("Other sheet");
   await button("Create sheet").click();
   await expect(compositions.locator("option:checked")).toHaveText("Other sheet (outside this collection)");
@@ -116,7 +122,7 @@ test("фильтр, несколько связей, порядок и удал�
   await expect(materials.getByRole("listitem")).toHaveText(["Detail"]);
 
   await branch("Renamed parent").click();
-  await branch("Edit collection").click();
+  await command(page, "Edit collection");
   await button("Delete collection").click();
   const confirmation = page.getByRole("dialog", { name: "Delete collection" });
   await expect(confirmation).toContainText("Materials and sheets will stay in the library.");

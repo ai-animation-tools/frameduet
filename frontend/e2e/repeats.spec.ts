@@ -1,5 +1,5 @@
 import type { Locator, Page } from "@playwright/test";
-import { expect, open, test } from "./fixtures";
+import { command, reveal, expect, open, test } from "./fixtures";
 
 test.use({ viewport: { width: 960, height: 600 } });
 
@@ -37,7 +37,7 @@ async function importImages(page: Page, buffer: Buffer, ...names: string[]) {
 }
 
 async function newSheet(page: Page, name: string) {
-  await button(page, "New sheet").click();
+  await command(page, "New sheet");
   await page.getByRole("textbox", { name: "Sheet name" }).fill(name);
   await button(page, "Create sheet").click();
 }
@@ -128,6 +128,7 @@ test("шесть вырезов, четыре копии и любой выбо�
     await expect(repeats).toContainText("Extra frames (1)");
     await expect.poll(() => sheetPixels(surface)).toEqual(pixels);
     const [x, y] = location.match(/[\d,.]+/g)!.map((n) => n.replace(/,/g, ""));
+    await reveal(page, "Geometry");
     await expect(page.getByRole("spinbutton", { name: "X, px" })).toHaveValue(x!);
     await expect(page.getByRole("spinbutton", { name: "Y, px" })).toHaveValue(y!);
     await undo.click();
@@ -140,10 +141,10 @@ test("шесть вырезов, четыре копии и любой выбо�
   for (let i = 1; i <= 6; i++) await expect(button(page, `Tile ${i}`)).toBeVisible();
 
   await sheets.selectOption({ label: "Auto layout" });
-  await button(page, "Save").click();
-  await button(page, "New project").click();
+  await command(page, "Save");
+  await command(page, "New project");
   await expect(button(page, "tile-strip.png")).toHaveCount(0);
-  await button(page, "Open project").click();
+  await command(page, "Open project");
   await expect(repeats).toContainText("Extra frames (5)");
   await expect.poll(() => sheetPixels(surface)).toEqual(baseline);
 });
@@ -165,8 +166,10 @@ test("совпадение байтов под разными именами, п
   await page.keyboard.press("Control+z");
   await expect(repeats).toContainText("Extra frames (1)");
   const setWidth = async (width: string) => {
+    await reveal(page, "Geometry");
     await page.getByRole("spinbutton", { name: "Frame width, px" }).fill(width);
     await page.getByRole("spinbutton", { name: "Frame height, px" }).fill("200");
+    await reveal(page, "Geometry");
     await button(page, "Apply frame geometry").click();
   };
   await button(page, "Fill frame").click();
@@ -185,15 +188,16 @@ test("совпадение байтов под разными именами, п
   await expect(button(dialog, /^Remove the others/)).toHaveCount(0);
   await button(dialog, /^Frame 2 /).click();
   await button(dialog, "Go to frame").click();
+  await reveal(page, "Geometry");
   await expect(page.getByRole("spinbutton", { name: "Frame width, px" })).toHaveValue("180");
   await repeats.click();
   await button(dialog, "Keep all").click();
   await expect(repeats).toContainText("Kept groups (1)");
 
-  await button(page, "Save").click();
-  await button(page, "New project").click();
+  await command(page, "Save");
+  await command(page, "New project");
   await expect(repeats).toHaveCount(0);
-  await button(page, "Open project").click();
+  await command(page, "Open project");
   await expect(repeats).toContainText("Kept groups (1)");
   await repeats.click();
   await button(dialog, "Restore warning").click();

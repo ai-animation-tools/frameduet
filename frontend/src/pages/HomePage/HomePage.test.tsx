@@ -39,8 +39,9 @@ test("передаёт выбор источнику и хранит библи�
   expect(within(inspector).getByText("300 × 200")).toBeVisible();
   expect(store.getState().document.originals).toEqual([item.original]);
 
-  await user.click(screen.getByRole("tab", { name: "Настройки" }));
-  await user.click(screen.getByRole("tab", { name: "Редактор" }));
+  await user.click(screen.getByRole("button", { name: "Вид" }));
+  await user.click(screen.getByRole("menuitem", { name: "Настройки" }));
+  await user.click(await screen.findByRole("tab", { name: "Редактор" }));
   expect(card).toBeVisible();
   expect(card).toHaveAttribute("aria-pressed", "true");
 

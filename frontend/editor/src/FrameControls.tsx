@@ -1,5 +1,7 @@
-import { useId, useState, type CSSProperties, type FormEvent } from "react";
-import type { Frame } from "./document.js";
+import { useEffect, useId, useRef, useState, type CSSProperties, type FormEvent } from "react";
+import { changeCrop, cropZoom, maxCropZoom } from "./crop.js";
+import { IconButton, iconRow } from "./IconButton.js";
+import type { Frame, FrameContent } from "./document.js";
 import type { Fit, Point, Rect } from "./geometry.js";
 import type { Alignment } from "./frameMotion.js";
 import type { Translate } from "./SheetControls.js";
@@ -14,14 +16,22 @@ const fields = [
 
 const alignments = ["left", "centerX", "right", "top", "centerY", "bottom"] as const;
 
-export type FrameAction = "duplicateFrame" | "clearFrame" | "deleteFrame" | "bringFront" | "sendBack";
+export const frameActions = [
+  "duplicateFrame",
+  "clearFrame",
+  "deleteFrame",
+  "bringFront",
+  "sendBack",
+] as const;
+export type FrameAction = (typeof frameActions)[number];
 export type SplitProblem = Extract<ReturnType<typeof splitFrame>, { problem: string }>["problem"];
 
 interface FrameControlsProps {
   frame: Frame;
   button: CSSProperties;
   t: Translate;
-  cropping: boolean;
+  name?: string;
+  number: number;
   gap: string;
   setGap: (gap: string) => void;
   onSplit: (axis: keyof Point, offset: number | undefined, gap: number) => SplitProblem | undefined;
@@ -104,15 +114,13 @@ export function SplitForm({
   gap,
   setGap,
   onSplit,
-  problem,
-  setProblem,
   label = t("splitFrame"),
 }: ControlStyle &
   Pick<FrameControlsProps, "gap" | "setGap" | "onSplit"> & {
-    problem?: SplitProblem;
-    setProblem: (value: SplitProblem | undefined) => void;
     label?: string;
   }) {
+  const [problem, setProblem] = useState<SplitProblem>();
+
   function applySplit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = event.currentTarget;
@@ -171,7 +179,8 @@ export function FrameControls({
   frame,
   button,
   t,
-  cropping,
+  name,
+  number,
   gap,
   setGap,
   onSplit,
@@ -182,30 +191,32 @@ export function FrameControls({
   onCrop,
 }: FrameControlsProps) {
   const titleId = useId();
-  const [splitProblem, setSplitProblem] = useState<SplitProblem>();
   const { rect, content } = frame;
-  const actions: FrameAction[] = ["duplicateFrame", "clearFrame", "deleteFrame", "bringFront", "sendBack"];
 
   return (
     <section aria-labelledby={titleId} style={{ display: "grid", gap: 8 }}>
-      <h3 id={titleId} style={{ margin: 0, fontSize: "0.875rem" }}>
-        {t(content === null ? "emptyFrame" : "chosenFrame")}
-      </h3>
-      <RectForm rect={rect} onRect={onRect} button={button} t={t} disabled={cropping} />
-      <SplitForm
-        button={button}
-        t={t}
-        disabled={cropping}
-        gap={gap}
-        setGap={setGap}
-        onSplit={onSplit}
-        problem={splitProblem}
-        setProblem={setSplitProblem}
-      />
+      <header style={{ display: "grid", gap: 2 }}>
+        <h3 id={titleId} style={{ margin: 0, fontSize: "0.875rem" }}>
+          {t("frameHeading")} {String(number).padStart(2, "0")}
+        </h3>
+        <span>{name ?? t("emptyFrame")}</span>
+      </header>
+      <div role="group" aria-label={t("frameActions")} style={iconRow(5)}>
+        {frameActions.map((action) => (
+          <IconButton
+            key={action}
+            icon={action}
+            label={t(action)}
+            description={t(action === "deleteFrame" && !content ? "deleteEmptyHint" : `${action}Hint`)}
+            style={button}
+            reason={action === "clearFrame" && !content ? t("alreadyEmptyFrame") : undefined}
+            onClick={() => onAction(action)}
+          />
+        ))}
+      </div>
       <select
         aria-label={t("alignFrame")}
         value=""
-        disabled={cropping}
         style={{ ...button, width: "100%", minWidth: 0 }}
         onChange={(event) => {
           const alignment = alignments.find((value) => value === event.target.value);
@@ -219,40 +230,130 @@ export function FrameControls({
           </option>
         ))}
       </select>
-      <div style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>
-        {actions.map((action) => (
-          <button
-            key={action}
-            type="button"
-            style={button}
-            disabled={cropping || (action === "clearFrame" && !content)}
-            onClick={() => onAction(action)}
-          >
-            {t(action)}
-          </button>
-        ))}
+      {content && <PhotoControls content={content} button={button} t={t} onFit={onFit} onCrop={onCrop} />}
+      <details>
+        <summary>{t("geometry")}</summary>
+        <RectForm key={frame.id} rect={rect} onRect={onRect} button={button} t={t} disabled={false} />
+      </details>
+      <details>
+        <summary>{t("division")}</summary>
+        <SplitForm
+          key={`${frame.id}:${content?.fit ?? ""}`}
+          button={button}
+          t={t}
+          disabled={false}
+          gap={gap}
+          setGap={setGap}
+          onSplit={onSplit}
+        />
+      </details>
+    </section>
+  );
+}
+
+function PhotoControls({
+  content,
+  button,
+  t,
+  onFit,
+  onCrop,
+}: {
+  content: FrameContent;
+  button: CSSProperties;
+  t: Translate;
+  onFit: (fit: Fit) => void;
+  onCrop?: () => void;
+}) {
+  return (
+    <section aria-label={t("photo")} style={{ display: "grid", gap: 6 }}>
+      <div style={{ display: "flex", justifyContent: "space-between", gap: 4 }}>
+        <strong>{t("photo")}</strong>
+        <span>{t(!onCrop ? "cropFrame" : content.crop ? "croppedPhoto" : content.fit)}</span>
       </div>
-      {content && (
-        <div style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>
-          {(["contain", "cover"] as const).map((fit) => (
-            <button
-              type="button"
-              key={fit}
-              style={button}
-              aria-pressed={content.fit === fit}
-              onClick={() => {
-                setSplitProblem(undefined);
-                onFit(fit);
-              }}
-            >
-              {t(fit)}
-            </button>
-          ))}
-          <button type="button" style={button} disabled={cropping} onClick={onCrop}>
-            {t("cropFrame")}
-          </button>
-        </div>
-      )}
+      <div style={iconRow(3)}>
+        {(["contain", "cover"] as const).map((fit) => (
+          <IconButton
+            key={fit}
+            icon={fit}
+            label={t(fit)}
+            description={t(`${fit}Hint`)}
+            style={button}
+            aria-pressed={!content.crop && content.fit === fit}
+            onClick={() => onFit(fit)}
+          />
+        ))}
+        <IconButton
+          icon="cropFrame"
+          label={t("cropFrame")}
+          description={t("cropFrameHint")}
+          style={button}
+          aria-pressed={!onCrop || content.crop !== null}
+          reason={!onCrop ? t("cropInProgress") : undefined}
+          onClick={onCrop}
+        />
+      </div>
+    </section>
+  );
+}
+
+export function CropControls({
+  frame,
+  source,
+  content,
+  button,
+  t,
+  onChange,
+  onFit,
+  onFinish,
+}: {
+  frame: Frame;
+  source: Readonly<Rect>;
+  content: FrameContent;
+  button: CSSProperties;
+  t: Translate;
+  onChange: (content: FrameContent) => void;
+  onFit: (fit: Fit) => void;
+  onFinish: (accept: boolean) => void;
+}) {
+  const input = useRef<HTMLInputElement>(null);
+  useEffect(() => input.current?.focus(), []);
+  const { rect } = frame;
+  const zoom = cropZoom(rect, source, content);
+  return (
+    <section aria-label={t("cropFrame")} style={{ display: "grid", gap: 8, padding: 8 }}>
+      <PhotoControls content={content} button={button} t={t} onFit={onFit} />
+      <label style={{ display: "grid", gap: 4 }}>
+        {t("cropZoom")}
+        <input
+          ref={input}
+          type="range"
+          min={100}
+          max={Math.max(maxCropZoom, zoom) * 100}
+          step={1}
+          value={Math.round(zoom * 100)}
+          onKeyDown={(event) => {
+            if (event.key === "Escape" || event.key === "Enter") {
+              event.preventDefault();
+              onFinish(event.key === "Enter");
+            }
+          }}
+          onChange={(event) =>
+            onChange(
+              changeCrop(rect, source, content, {
+                zoom: event.currentTarget.valueAsNumber / 100,
+                pivot: { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 },
+              }),
+            )
+          }
+        />
+        <output>{Math.round(zoom * 100)}%</output>
+      </label>
+      <button type="button" style={button} onClick={() => onFinish(true)}>
+        {t("applyCrop")}
+      </button>
+      <button type="button" style={button} onClick={() => onFinish(false)}>
+        {t("cancelCrop")}
+      </button>
     </section>
   );
 }

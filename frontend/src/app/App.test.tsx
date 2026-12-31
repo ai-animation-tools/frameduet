@@ -12,8 +12,9 @@ describe("навигация", () => {
   it("переход между страницами по вкладкам", async () => {
     await renderApp();
     expect(heading()).toHaveTextContent("Редактор листов");
-    await userEvent.click(screen.getByRole("tab", { name: "Настройки" }));
-    expect(heading()).toHaveTextContent("Настройки");
+    await userEvent.click(screen.getByRole("button", { name: "Вид" }));
+    await userEvent.click(screen.getByRole("menuitem", { name: "Настройки" }));
+    expect(await screen.findByRole("heading", { name: "Настройки", level: 1 })).toBeVisible();
     await userEvent.click(screen.getByRole("tab", { name: "Редактор" }));
     expect(heading()).toHaveTextContent("Редактор листов");
   });

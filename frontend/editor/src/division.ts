@@ -140,6 +140,38 @@ export function hitDivider(rects: readonly Readonly<Rect>[], point: Point, toler
   return picked;
 }
 
+/** Находит доступные стыки выделенной рамки с тем же допуском, что у указателя. */
+export function frameDividers(rects: readonly Readonly<Rect>[], selected: number, tolerance: number) {
+  const frame = rects[selected];
+  if (!frame) return [];
+  const found = new Map<string, Divider>();
+  for (const axis of ["x", "y"] as const) {
+    const cross = perpendicular[axis];
+    const dimension = dimensions[axis];
+    const length = dimensions[cross];
+    for (const [index, other] of rects.entries()) {
+      if (index === selected) continue;
+      const from = Math.max(frame[cross], other[cross]);
+      const to = Math.min(frame[cross] + frame[length], other[cross] + other[length]);
+      if (to - from <= precision) continue;
+      const before = frame[axis] < other[axis] ? frame : other;
+      const after = before === frame ? other : frame;
+      const end = before[axis] + before[dimension];
+      if (after[axis] < end - precision || after[axis] - end >= 2 * tolerance) continue;
+      const at = (end + after[axis]) / 2;
+      const point = axis === "x" ? { x: at, y: (from + to) / 2 } : { x: (from + to) / 2, y: at };
+      const divider = hitDivider(rects, point, tolerance);
+      if (divider?.axis === axis && (divider.before.includes(selected) || divider.after.includes(selected))) {
+        found.set(
+          `${axis}:${[...divider.before].sort().join(",")}:${[...divider.after].sort().join(",")}`,
+          divider,
+        );
+      }
+    }
+  }
+  return [...found];
+}
+
 /** Сдвигает только участвующие края и сохраняет зазор и внешние координаты. */
 export function moveDivider(rects: readonly Readonly<Rect>[], divider: Divider, delta: number) {
   const { axis, before, after } = divider;

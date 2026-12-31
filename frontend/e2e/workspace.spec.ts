@@ -1,4 +1,4 @@
-import { expect, open, test } from "./fixtures";
+import { command, expect, open, test } from "./fixtures";
 
 test("пустой редактор: два режима и независимые панели в минимальном окне", async ({ page }) => {
   await page.setViewportSize({ width: 960, height: 600 });
@@ -43,7 +43,7 @@ test("режим и панель сохраняются при смене тем
 
   await page.getByRole("button", { name: "Разделить" }).click();
   await page.getByRole("button", { name: "Скрыть свойства" }).click();
-  await page.getByRole("tab", { name: "Настройки" }).click();
+  await command(page, "Настройки");
   await expect(page.getByRole("region", { name: "Рабочий холст" })).toBeHidden();
   await page.getByRole("button", { name: "English" }).click();
   await page.getByRole("button", { name: "Dark" }).click();

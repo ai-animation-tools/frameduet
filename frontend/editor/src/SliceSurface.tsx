@@ -1,4 +1,6 @@
-import { useMemo, useState, type CSSProperties } from "react";
+import { useImperativeHandle, useMemo, useState, type CSSProperties, type Ref } from "react";
+import { IconButton } from "./IconButton.js";
+import type { SurfaceViewActions, SliceOutputActions } from "./surfaceCommands.js";
 import type { Fragment, Original } from "./document.js";
 import { wholeImageLayers } from "./raster.js";
 import { SheetCanvas, type SheetPalette } from "./SheetCanvas.js";
@@ -22,6 +24,11 @@ interface SliceSurfaceProps {
   snap: boolean;
   toggleSnap: () => void;
   output?: SliceOutput;
+  grid: boolean;
+  toggleGrid: () => void;
+  viewActions: Ref<SurfaceViewActions>;
+  exportActions: Ref<SliceOutputActions>;
+  onExportMask: (mask: number) => void;
 }
 
 export function SliceSurface({
@@ -39,10 +46,14 @@ export function SliceSurface({
   snap,
   toggleSnap,
   output,
+  grid,
+  toggleGrid,
+  viewActions,
+  exportActions,
+  onExportMask,
 }: SliceSurfaceProps) {
-  const [grid, setGrid] = useState(false);
   const [fitRequest, setFitRequest] = useState(0);
-  const toggleGrid = () => setGrid((current) => !current);
+  useImperativeHandle(viewActions, () => ({ fit: () => setFitRequest((current) => current + 1) }));
   const url = source?.url;
   const orientation = source?.orientation;
   const requests = useMemo(
@@ -67,19 +78,22 @@ export function SliceSurface({
             {t("drawRegion")}
           </button>
         )}
-        <button type="button" style={button} onClick={() => setFitRequest((current) => current + 1)}>
-          {t("fitView")}
-        </button>
-        <button type="button" style={button} aria-pressed={grid} onClick={toggleGrid}>
-          {t("grid")}
-        </button>
-        <button type="button" style={button} aria-pressed={full} onClick={toggleFull}>
-          {t(full ? "exitFullView" : "fullView")}
-        </button>
+        <IconButton
+          icon="fitView"
+          label={t("fitView")}
+          style={button}
+          onClick={() => setFitRequest((current) => current + 1)}
+        />
+        <IconButton icon="grid" label={t("grid")} style={button} aria-pressed={grid} onClick={toggleGrid} />
+        <IconButton
+          icon="fullView"
+          label={t(full ? "exitFullView" : "fullView")}
+          style={button}
+          aria-pressed={full}
+          onClick={toggleFull}
+        />
         {editing && (
-          <button type="button" style={button} aria-pressed={snap} onClick={toggleSnap}>
-            {t("snap")}
-          </button>
+          <IconButton icon="snap" label={t("snap")} style={button} aria-pressed={snap} onClick={toggleSnap} />
         )}
         <span aria-label={t("canvasDimensions")}>
           {original.width} × {original.height}
@@ -92,6 +106,7 @@ export function SliceSurface({
         images={images}
         palette={palette}
         label={t("canvas")}
+        dividerLabel={[t("verticalDivider"), t("horizontalDivider")]}
         instructions={t("sliceNavigation")}
         tools={{
           grid,
@@ -128,7 +143,8 @@ export function SliceSurface({
             selected={markup.selectedIds}
             available={available && markup.shown === markup.sheet}
             output={output}
-            button={button}
+            actions={exportActions}
+            onMask={onExportMask}
             t={t}
           />
         )}

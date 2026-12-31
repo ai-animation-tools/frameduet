@@ -2,6 +2,10 @@
 import type { Dictionary } from "./ru";
 
 export const en: Dictionary = {
+  "menu.file": "File",
+  "menu.edit": "Edit",
+  "menu.view": "View",
+  "menu.help": "Help",
   "nav.workspace": "Editor",
   "nav.settings": "Settings",
   "nav.label": "Sections",

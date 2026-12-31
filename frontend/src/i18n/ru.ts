@@ -5,6 +5,10 @@
 import type { Message } from "./index";
 
 export const ru = {
+  "menu.file": "Файл",
+  "menu.edit": "Правка",
+  "menu.view": "Вид",
+  "menu.help": "Справка",
   "nav.workspace": "Редактор",
   "nav.settings": "Настройки",
   "nav.label": "Разделы",

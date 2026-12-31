@@ -4,7 +4,7 @@ import { Box } from "@mui/material";
 import { useTheme } from "@mui/material/styles";
 import { Workspace } from "../../../editor/src";
 import { AppError } from "../../api";
-import { ProjectCommands } from "../../components/ProjectCommands";
+import { WorkspaceShellMenus } from "../../app/Shell";
 import { errorText, useI18n } from "../../i18n";
 import { useApp } from "../../store/context";
 import { useLang } from "../../store/selectors";
@@ -53,11 +53,11 @@ export function HomePage() {
 
   return (
     <Box sx={{ display: "flex", flexDirection: "column", height: "100%" }}>
-      <ProjectCommands active={active} />
       <Box inert={blocked} sx={{ flex: 1, minHeight: 0 }}>
         <Workspace
           key={generation}
           active={active && !blocked}
+          menuBar={WorkspaceShellMenus}
           document={document}
           language={language}
           theme={theme}

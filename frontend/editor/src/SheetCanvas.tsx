@@ -11,7 +11,7 @@ import {
   type PointerEvent,
 } from "react";
 import { changeCrop, cropZoom } from "./crop.js";
-import { hitDivider, moveDivider, type Divider } from "./division.js";
+import { frameDividers, hitDivider, moveDivider, type Divider } from "./division.js";
 import type { Composition, Frame, FrameContent } from "./document.js";
 import {
   drawRegion,
@@ -81,6 +81,7 @@ interface SheetCanvasProps {
   palette: SheetPalette;
   label: string;
   instructions?: string;
+  dividerLabel?: readonly [string, string];
   tools?: Tools;
   highlight?: Readonly<Rect>;
   elementRef?: RefObject<HTMLDivElement | null>;
@@ -124,6 +125,7 @@ function drawTools(
   guides: Guides,
   dropId: string | undefined,
   divider: Divider | undefined,
+  focusVisible: boolean,
 ) {
   const { x, y } = view.origin;
   const width = sheet.canvas.width * view.scale;
@@ -149,30 +151,23 @@ function drawTools(
     context.stroke();
   }
   context.globalAlpha = 1;
+  const selectedFrames = sheet.frames.filter(
+    ({ id }) => id === tools.selectedId || tools.slice?.selected.has(id),
+  );
   for (const [index, { id, rect, content }] of sheet.frames.entries()) {
-    const selected = id === tools.selectedId || tools.slice?.selected.has(id);
-    const regionSelected = tools.slice && selected;
+    const selected = selectedFrames.some((frame) => frame.id === id);
     if (content !== null && !selected) continue;
     const left = canvasToScreen(rect, view);
     const w = rect.width * view.scale;
     const h = rect.height * view.scale;
     if (tools.slice) {
-      if (w >= 28 && h >= 24) {
-        const checked = selected && w >= 44;
-        const labelWidth = checked ? 38 : 22;
-        context.fillStyle = selected ? palette.primary : palette.paper;
-        context.fillRect(left.x + 4, left.y + 4, labelWidth, 16);
-        context.fillStyle = selected ? palette.paper : palette.text;
-        context.font = "12px sans-serif";
-        context.textAlign = "center";
-        context.textBaseline = "middle";
-        context.fillText(
-          checked ? `✓ ${index + 1}` : String(index + 1),
-          left.x + 4 + labelWidth / 2,
-          left.y + 12,
-          labelWidth - 2,
-        );
+      if (!selected && selectedFrames.length) {
+        context.fillStyle = "#000";
+        context.globalAlpha = 0.13;
+        context.fillRect(left.x, left.y, w, h);
+        context.globalAlpha = 1;
       }
+      if (!selected && w >= 28 && h >= 24) drawNumber(left, index + 1, false);
     } else if (content === null) {
       context.fillStyle = palette.paper;
       context.globalAlpha = 0.65;
@@ -186,16 +181,50 @@ function drawTools(
         context.fillText("+", left.x + w / 2, left.y + h / 2);
       }
     }
-    context.setLineDash(content === null && (!tools.slice || !selected) ? [5, 4] : []);
-    // Контрастная окантовка остаётся видимой, когда цвет фото совпадает с цветом выделения.
-    if (regionSelected) {
-      context.strokeStyle = palette.paper;
-      context.lineWidth = 6;
-      context.strokeRect(left.x, left.y, w, h);
-    }
-    context.strokeStyle = selected ? palette.primary : palette.text;
-    context.lineWidth = regionSelected ? 3 : selected ? 2 : 1;
+    if (selected) continue;
+    context.setLineDash([5, 4]);
+    context.strokeStyle = palette.text;
+    context.lineWidth = 1;
     context.strokeRect(left.x, left.y, w, h);
+  }
+  context.setLineDash([]);
+  // Поверх всех рамок: перекрывающий объект не закрывает контур выделения.
+  for (const { id, rect } of selectedFrames) {
+    const left = canvasToScreen(rect, view);
+    const w = rect.width * view.scale;
+    const h = rect.height * view.scale;
+    context.strokeStyle = "#222530";
+    context.lineWidth = 6;
+    context.strokeRect(left.x, left.y, w, h);
+    context.strokeStyle = "#ffda68";
+    context.lineWidth = 3;
+    context.strokeRect(left.x, left.y, w, h);
+    if (focusVisible) {
+      context.setLineDash([4, 3]);
+      context.strokeStyle = "#fff";
+      context.lineWidth = 2;
+      context.strokeRect(left.x + 4, left.y + 4, Math.max(0, w - 8), Math.max(0, h - 8));
+      context.setLineDash([]);
+    }
+    if (w >= 48 && h >= 26 && !tools.editing?.crop) {
+      drawNumber(left, sheet.frames.findIndex((frame) => frame.id === id) + 1, true);
+    }
+  }
+
+  function drawNumber(left: Point, number: number, selected: boolean) {
+    const labelWidth = selected ? 38 : 22;
+    context.fillStyle = selected ? "#ffda68" : palette.paper;
+    context.fillRect(left.x + 7, left.y + 7, labelWidth, 16);
+    context.fillStyle = selected ? "#222530" : palette.text;
+    context.font = "12px sans-serif";
+    context.textAlign = "center";
+    context.textBaseline = "middle";
+    context.fillText(
+      selected ? `✓ ${number}` : String(number),
+      left.x + 7 + labelWidth / 2,
+      left.y + 15,
+      labelWidth - 2,
+    );
   }
   const selected = sheet.frames.find(({ id }) => id === tools.selectedId);
   context.setLineDash([]);
@@ -258,6 +287,18 @@ function drawTools(
     context.beginPath();
     context.moveTo(start.x, start.y);
     context.lineTo(end.x, end.y);
+    context.strokeStyle = "#222530";
+    context.lineWidth = 6;
+    context.stroke();
+    context.strokeStyle = "#ffda68";
+    context.lineWidth = 3;
+    context.stroke();
+    context.beginPath();
+    context.arc((start.x + end.x) / 2, (start.y + end.y) / 2, 6, 0, Math.PI * 2);
+    context.fillStyle = "#ffda68";
+    context.fill();
+    context.strokeStyle = "#222530";
+    context.lineWidth = 2;
     context.stroke();
   }
   context.restore();
@@ -272,6 +313,7 @@ export function SheetCanvas({
   palette,
   label,
   instructions,
+  dividerLabel,
   tools,
   highlight,
   elementRef,
@@ -288,14 +330,31 @@ export function SheetCanvas({
   const view = manual?.fitRequest === fitRequest ? manual.view : fit;
   const drag = useRef<Drag>(null);
   const space = useRef(false);
+  const [focusVisible, setFocusVisible] = useState(false);
+  const [focusedDivider, setFocusedDivider] = useState<string>();
   const [guides, setGuides] = useState<Guides>({});
   const [dropId, setDropId] = useState<string>();
   const [hover, setHover] = useState<{ divider: Divider; view: Viewport; sheet: Composition }>();
-  const divider = hover?.view === view && hover.sheet === sheet ? hover.divider : undefined;
+  const hoveredDivider = hover?.view === view && hover.sheet === sheet ? hover.divider : undefined;
   const selected = sheet.frames.find(({ id }) => id === tools?.selectedId);
   const editing = tools?.editing;
   const slicing = tools?.slice?.editing;
   const motion = editing ?? slicing;
+  const crop = editing?.crop;
+  const canDivide = !!motion && !crop && !slicing?.draw;
+  const selectedIndex = sheet.frames.findIndex(({ id }) => id === tools?.selectedId);
+  const dividers = useMemo(
+    () =>
+      selectedIndex < 0 || !canDivide || view.scale <= 0
+        ? []
+        : frameDividers(
+            sheet.frames.map(({ rect }) => rect),
+            selectedIndex,
+            5 / view.scale,
+          ),
+    [selectedIndex, canDivide, view.scale, sheet.frames],
+  );
+  const divider = hoveredDivider ?? dividers.find(([id]) => id === focusedDivider)?.[1];
   const backing = sizeCanvases(area, density);
 
   useLayoutEffect(() => {
@@ -338,7 +397,7 @@ export function SheetCanvas({
     context.setTransform(1, 0, 0, 1, 0, 0);
     context.clearRect(0, 0, backing.width, backing.height);
     context.setTransform(density, 0, 0, density, 0, 0);
-    if (tools) drawTools(context, sheet, view, tools, palette, guides, dropId, divider);
+    if (tools) drawTools(context, sheet, view, tools, palette, guides, dropId, divider, focusVisible);
     if (highlight) {
       const { x, y } = canvasToScreen(highlight, view);
       context.strokeStyle = palette.primary;
@@ -351,6 +410,7 @@ export function SheetCanvas({
     density,
     divider,
     dropId,
+    focusVisible,
     guides,
     highlight,
     palette,
@@ -360,7 +420,6 @@ export function SheetCanvas({
   ]);
 
   const interactive = active && tools !== undefined;
-  const crop = editing?.crop;
 
   // Обработчик колеса непассивный, чтобы прокрутка не ушла в оболочку.
   useEffect(() => {
@@ -402,7 +461,9 @@ export function SheetCanvas({
     if (!start) return;
     drag.current = null;
     setGuides({});
-    setHover(undefined);
+    if (complete && start.kind === "divider" && start.updated) {
+      setHover((value) => (value?.sheet === start.updated ? value : undefined));
+    } else setHover(undefined);
     const target = element.current;
     if (target?.hasPointerCapture(start.id)) target.releasePointerCapture(start.id);
     if (start.kind === "frame" || start.kind === "divider" || start.kind === "draw") {
@@ -426,6 +487,14 @@ export function SheetCanvas({
   function hitTarget(point: Point) {
     const location = screenToCanvas(point, view);
     const grip = motion && !crop && selected ? hitGrip(selected.rect, view, point) : undefined;
+    if (motion && !crop && hoveredDivider) {
+      const { at, axis, from, to } = hoveredDivider;
+      const cross = (from + to) / 2;
+      const center = canvasToScreen(axis === "x" ? { x: at, y: cross } : { x: cross, y: at }, view);
+      if (Math.hypot(center.x - point.x, center.y - point.y) <= 7) {
+        return { grip: undefined, divider: hoveredDivider, frame: hitFrame(sheet, location) };
+      }
+    }
     const divider =
       motion && !crop && !grip
         ? hitDivider(
@@ -609,7 +678,13 @@ export function SheetCanvas({
         if (crop && frame) editing.endCrop(true);
         else if (frame?.content) editing.beginCrop(frame);
       }}
+      onFocus={(event) => {
+        setFocusVisible(
+          event.target === event.currentTarget && event.currentTarget.matches(":focus-visible"),
+        );
+      }}
       onBlur={() => {
+        setFocusVisible(false);
         space.current = false;
         stopPointer();
       }}
@@ -617,7 +692,9 @@ export function SheetCanvas({
         if (event.code === "Space") space.current = false;
       }}
       onKeyDown={(event) => {
-        if (!interactive) return;
+        if (!interactive || event.defaultPrevented) return;
+        if (event.target === event.currentTarget)
+          setFocusVisible(event.currentTarget.matches(":focus-visible"));
         if (
           drag.current &&
           (event.ctrlKey || event.metaKey) &&
@@ -670,6 +747,62 @@ export function SheetCanvas({
           boxShadow: `0 0 0 1px ${palette.line}`,
         }}
       />
+      {interactive &&
+        dividerLabel &&
+        dividers.map(([id, edge]) => {
+          const cross = (edge.from + edge.to) / 2;
+          const { x, y } = canvasToScreen(
+            edge.axis === "x" ? { x: edge.at, y: cross } : { x: cross, y: edge.at },
+            view,
+          );
+          if (x < 0 || y < 0 || x > area.width || y > area.height) return null;
+          return (
+            <button
+              key={id}
+              type="button"
+              aria-label={dividerLabel[edge.axis === "x" ? 0 : 1]}
+              aria-keyshortcuts={edge.axis === "x" ? "ArrowLeft ArrowRight" : "ArrowUp ArrowDown"}
+              onFocus={() => setFocusedDivider(id)}
+              onBlur={() => setFocusedDivider(undefined)}
+              onKeyDown={(event) => {
+                const backward = edge.axis === "x" ? "ArrowLeft" : "ArrowUp";
+                const forward = edge.axis === "x" ? "ArrowRight" : "ArrowDown";
+                if (
+                  event.ctrlKey ||
+                  event.metaKey ||
+                  event.altKey ||
+                  (event.key !== backward && event.key !== forward)
+                )
+                  return;
+                event.preventDefault();
+                const delta = (event.key === backward ? -1 : 1) * (event.shiftKey ? 10 : 1);
+                const { rects, divider } = moveDivider(
+                  sheet.frames.map(({ rect }) => rect),
+                  edge,
+                  delta,
+                );
+                if (divider === edge) return;
+                motion?.finishMotion(sheet, {
+                  ...sheet,
+                  frames: sheet.frames.map((frame, index) => withRect(frame, rects[index] ?? frame.rect)),
+                });
+              }}
+              style={{
+                position: "absolute",
+                left: x - 9,
+                top: y - 9,
+                width: 18,
+                height: 18,
+                border: 0,
+                borderRadius: "50%",
+                zIndex: 1,
+                pointerEvents: "none",
+                background: "transparent",
+                outline: focusedDivider === id ? "2px dashed white" : "none",
+              }}
+            />
+          );
+        })}
       <canvas ref={art} aria-hidden="true" {...backing} style={canvasStyle} />
       {(tools || highlight) && <canvas ref={overlay} aria-hidden="true" {...backing} style={canvasStyle} />}
     </div>

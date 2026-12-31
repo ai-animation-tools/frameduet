@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { expect, open, test } from "./fixtures";
+import { command, reveal, expect, open, test } from "./fixtures";
 
 async function importImage(page: Page, name: string, width: number, height: number) {
   const encoded = await page.evaluate(
@@ -21,7 +21,7 @@ async function importImage(page: Page, name: string, width: number, height: numb
 }
 
 async function newSheet(page: Page, name: string) {
-  await page.getByRole("button", { name: "New sheet" }).click();
+  await command(page, "New sheet");
   const dialog = page.getByRole("dialog", { name: "New sheet" });
   await dialog.getByRole("textbox", { name: "Sheet name" }).fill(name);
   await dialog.getByRole("button", { name: "Create sheet" }).click();
@@ -44,6 +44,7 @@ test("шаблоны добавляют пустые рамки и област�
   await newSheet(page, "First");
   await newSheet(page, "Second");
   await setSize(page, 1920, 1080);
+  await reveal(page, "Layout template");
   const template = page.getByRole("combobox", { name: "Layout template" });
   const undo = page.getByRole("button", { name: "Undo", exact: true });
   const redo = page.getByRole("button", { name: "Redo", exact: true });
@@ -54,21 +55,26 @@ test("шаблоны добавляют пустые рамки и област�
     const area = (await viewport.locator("div").first().boundingBox())!;
     await page.mouse.click(area.x + (x * area.width) / 1920, area.y + (y * area.height) / 1080);
   };
+  await reveal(page, "Layout template");
   await page.getByRole("button", { name: "Apply template", exact: true }).click();
   await clickAt(300, 350);
+  await reveal(page, "Geometry");
   await expect(width).toHaveValue("782");
   await expect(page.getByText("Empty frame", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "marks.png", exact: true }).click();
   await page.getByRole("button", { name: "Add to sheet" }).click();
   const priorSheet = await compositions.inputValue();
+  await reveal(page, "Layout template");
   await template.selectOption({ label: "Side columns" });
   await page.getByRole("button", { name: "Apply to a new sheet" }).click();
   await expect(compositions).not.toHaveValue(priorSheet);
   await clickAt(300, 350);
+  await reveal(page, "Geometry");
   await expect(width).toHaveValue("438");
   await undo.click();
   await expect(compositions).toHaveValue(priorSheet);
   await clickAt(300, 350);
+  await reveal(page, "Geometry");
   await expect(width).toHaveValue("782");
   await expect(page.getByText("Empty frame", { exact: true })).toBeHidden();
   await redo.click();
@@ -80,9 +86,11 @@ test("шаблоны добавляют пустые рамки и област�
   await expect.poll(() => pixels()).not.toBe("data:,");
   await page.getByRole("button", { name: "Lay out grid" }).click();
   const before = await pixels();
+  await reveal(page, "Layout template");
   await page.getByRole("button", { name: "Apply template", exact: true }).click();
   await expect(page.getByRole("checkbox", { name: "Region 10", exact: true })).toBeVisible();
   await page.getByRole("checkbox", { name: "Region 7", exact: true }).check();
+  await reveal(page, "Geometry");
   await expect(width).toHaveValue("782");
   expect(await pixels()).toBe(before);
   await undo.click();
@@ -94,18 +102,23 @@ test("локальный шаблон переживает смену проек
   page,
 }) => {
   await open(page, "/", { lang: "en" });
+  await reveal(page, "Layout template");
   await page.getByRole("button", { name: "Apply template", exact: true }).click();
+  await reveal(page, "Layout template");
   await page.getByRole("button", { name: "Save as template" }).click();
   const save = page.getByRole("dialog", { name: "Save as template" });
   await save.getByRole("textbox", { name: "Template name" }).fill("First layout");
   await save.getByRole("button", { name: "Save", exact: true }).click();
   await expect(save).toBeHidden();
+  await reveal(page, "Layout template");
   const template = page.getByRole("combobox", { name: "Layout template" });
   await expect(template.locator("option:checked")).toHaveText("First layout");
-  await page.getByRole("button", { name: "New project" }).click();
+  await command(page, "New project");
   await page.getByRole("button", { name: "Don’t save" }).click();
   await expect(page.getByText("No composition open")).toBeVisible();
+  await reveal(page, "Layout template");
   await template.selectOption({ label: "First layout" });
+  await reveal(page, "Layout template");
   await page.getByRole("button", { name: "Apply template", exact: true }).click();
   await page.getByRole("button", { name: "Rename template" }).click();
   const rename = page.getByRole("dialog", { name: "Rename template" });
@@ -154,9 +167,11 @@ test("автораскладка использует только отмече�
   await expect(dialog.getByRole("checkbox", { name: "source.png" })).not.toBeChecked();
   await apply.click();
   await expect(dialog).toBeHidden();
+  await reveal(page, "Layout template");
   await expect(page.getByRole("button", { name: "Apply to a new sheet" })).toBeVisible();
   await expect(page.getByLabel("Canvas size")).toHaveText("1080 × 1920");
   await page.getByRole("button", { name: "Undo", exact: true }).click();
+  await reveal(page, "Layout template");
   await expect(page.getByRole("button", { name: "Apply template", exact: true })).toBeVisible();
   await expect(page.getByLabel("Canvas size")).toHaveText("1080 × 1920");
 });

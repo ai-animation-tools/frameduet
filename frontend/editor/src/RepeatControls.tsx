@@ -1,4 +1,13 @@
-import { useEffect, useId, useRef, useState, type CSSProperties } from "react";
+import {
+  useEffect,
+  useId,
+  useImperativeHandle,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type Ref,
+} from "react";
 import type { Composition, Frame, ProjectDocument } from "./document.js";
 import { keepRepeatFrame, toggleRepeatAcceptance, type RepeatFrame, type RepeatMatch } from "./duplicates.js";
 import { sheetLayers } from "./raster.js";
@@ -6,6 +15,9 @@ import { SheetCanvas, type SheetPalette } from "./SheetCanvas.js";
 import type { Translate } from "./SheetControls.js";
 
 interface RepeatControlsProps {
+  action: Ref<() => void>;
+  reportCaption: (caption: string) => void;
+  showButton: boolean;
   active: boolean;
   disabled: boolean;
   document: ProjectDocument;
@@ -52,6 +64,9 @@ function CropPreview({
 
 /** Выбор рамки в группе повторов с предпросмотром результата до правки документа. */
 export function RepeatControls({
+  action,
+  reportCaption,
+  showButton,
   active,
   disabled,
   document,
@@ -108,19 +123,24 @@ export function RepeatControls({
     .filter(Boolean)
     .join(" · ");
 
+  function open() {
+    if (!canInspect || !match) return;
+    setGroupKey((pending[0] ?? match).key);
+    setFrameId(undefined);
+    setInspecting(true);
+  }
+
+  useImperativeHandle(action, () => open);
+  const visibleCaption = match ? caption : "";
+  useLayoutEffect(() => {
+    reportCaption(visibleCaption);
+    return () => reportCaption("");
+  }, [reportCaption, visibleCaption]);
+
   return (
     <>
-      {match && (
-        <button
-          type="button"
-          disabled={disabled}
-          style={button}
-          onClick={() => {
-            setGroupKey((pending[0] ?? match).key);
-            setFrameId(undefined);
-            setInspecting(true);
-          }}
-        >
+      {match && showButton && (
+        <button type="button" disabled={disabled} style={button} onClick={open}>
           {caption}
         </button>
       )}

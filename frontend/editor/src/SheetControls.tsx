@@ -1,4 +1,4 @@
-import { useId, useRef, type CSSProperties, type FormEvent } from "react";
+import { useRef, type CSSProperties, type FormEvent } from "react";
 import type { Composition } from "./document.js";
 import type { Size } from "./geometry.js";
 import type { Message } from "./messages.js";
@@ -19,7 +19,6 @@ export function SheetControls({
   onSize: (size: Size) => void;
   onBackground: (background: string | null) => void;
 }) {
-  const titleId = useId();
   const widthInput = useRef<HTMLInputElement>(null);
   const dimensions = `${canvas.width} × ${canvas.height}`;
   const ratio = ratios.find(([w, h]) => canvas.width / canvas.height === w / h);
@@ -34,10 +33,7 @@ export function SheetControls({
   }
 
   return (
-    <section aria-labelledby={titleId} style={{ display: "grid", gap: 8 }}>
-      <h3 id={titleId} style={{ margin: 0, fontSize: "0.875rem" }}>
-        {t("sheetSettings")}
-      </h3>
+    <section aria-label={t("sheetSettings")} style={{ display: "grid", gap: 8, marginTop: 8 }}>
       <label style={{ display: "grid", gap: 4 }}>
         {t("ratio")}
         <select
@@ -47,7 +43,7 @@ export function SheetControls({
             if (chosen) onSize(sizeForRatio(canvas, chosen));
             else widthInput.current?.focus();
           }}
-          style={{ ...button, width: "100%" }}
+          style={{ ...button, width: "100%", boxSizing: "border-box", minWidth: 0 }}
         >
           <option value="">{t("customRatio")}</option>
           {ratios.map((item) => {
