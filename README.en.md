@@ -83,7 +83,7 @@ The detailed map is [docs/code-map.md](docs/code-map.md).
 
 ## Installation
 
-After the first release, packages will be available on the [releases](https://github.com/ai-animation-tools/frameduet/releases/latest) page; `<version>` is the release number without `v`. Packages are not signed — how to open them on Windows and macOS is described in [docs/packaging.md](docs/packaging.md#подписи-нет) (in Russian).
+Download the package for your system from the [latest release](https://github.com/ai-animation-tools/frameduet/releases/latest). `<version>` is the release number without `v`. Packages are not signed — how to open them on Windows and macOS is described in [docs/packaging.md](docs/packaging.md#подписи-нет) (in Russian).
 
 | OS | Package | Installation |
 | --- | --- | --- |

@@ -83,7 +83,7 @@ Taskfile.yml          задачи
 
 ## Установка
 
-После первого выпуска пакеты будут доступны на странице [выпусков](https://github.com/ai-animation-tools/frameduet/releases/latest); `<версия>` — номер выпуска без `v`. Пакеты не подписаны — как открыть их на Windows и macOS, описано в [docs/packaging.md](docs/packaging.md#подписи-нет).
+Скачайте пакет для своей системы со страницы [последнего выпуска](https://github.com/ai-animation-tools/frameduet/releases/latest). `<версия>` — номер выпуска без `v`. Пакеты не подписаны — как открыть их на Windows и macOS, описано в [docs/packaging.md](docs/packaging.md#подписи-нет).
 
 | ОС | Пакет | Установка |
 | --- | --- | --- |
