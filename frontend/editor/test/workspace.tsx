@@ -1,7 +1,7 @@
 import { Box, Button, CssBaseline, TextField, ThemeProvider, createTheme } from "@mui/material";
 import { useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { DocumentEditor, emptyDocument, Workspace } from "../src/index.js";
+import { DocumentEditor, emptyDocument, Workspace, type SheetExportContext } from "../src/index.js";
 
 const params = new URLSearchParams(location.search);
 const language = params.get("lang") === "ru" ? "ru" : "en";
@@ -27,6 +27,7 @@ function ExternalHost() {
   const [active, setActive] = useState(true);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
+  const [lastExport, setLastExport] = useState<SheetExportContext>();
   const [images] = useState(() => new Map<string, { url: string }>());
   const picker = useRef<HTMLInputElement>(null);
 
@@ -71,6 +72,7 @@ function ExternalHost() {
           }}
         />
         {problem && <div role="alert">{problem}</div>}
+        <output hidden data-sheet-export={lastExport && JSON.stringify(lastExport)} />
       </Box>
       <div hidden={!active} style={{ position: "relative", flex: 1, minHeight: 0 }}>
         <Workspace
@@ -98,7 +100,12 @@ function ExternalHost() {
             },
             canUndo: editor.canUndo,
             canRedo: editor.canRedo,
-            output: { savePNG: async (png) => savePNG(png, "Workspace.png") },
+            output: {
+              savePNG: async (png, context) => {
+                setLastExport(context);
+                savePNG(png, "Workspace.png");
+              },
+            },
             sliceOutput: {
               savePNGs: async (files) => {
                 for (const { png, name } of files) savePNG(png, name);

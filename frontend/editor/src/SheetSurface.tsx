@@ -18,9 +18,15 @@ import { SheetCanvas, type CanvasEditing, type SheetPalette } from "./SheetCanva
 import type { Translate } from "./SheetControls.js";
 import { useSheetImages, type WorkspaceImage } from "./sheetImages.js";
 
+/** Снимок документа и выбранный лист на момент запуска кодирования PNG. */
+export interface SheetExportContext {
+  readonly document: ProjectDocument;
+  readonly compositionId: Composition["id"];
+}
+
 export interface SheetOutput {
   /** Оболочка возвращает false, если уже показала ошибку записи. */
-  savePNG: (png: Blob) => Promise<boolean | void>;
+  savePNG: (png: Blob, context: SheetExportContext) => Promise<boolean | void>;
 }
 
 interface SheetSurfaceProps {
@@ -131,6 +137,7 @@ export function SheetSurface({
 
   async function savePNG() {
     if (!output || saving || loading || unavailable || pendingEdit) return;
+    const context: SheetExportContext = { document, compositionId: sheet.id };
     setSaving(true);
     setProblem(undefined);
     try {
@@ -141,7 +148,7 @@ export function SheetSurface({
         setProblem("encodeFailed");
         return;
       }
-      if ((await output.savePNG(png)) === false) {
+      if ((await output.savePNG(png, context)) === false) {
         if (dialog.current?.open) dialog.current.close();
         if (full) setProblem("saveFailed");
       }

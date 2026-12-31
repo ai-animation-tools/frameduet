@@ -18,6 +18,7 @@ const labels = {
     quickStart: "Get started",
     autoLayout: "Auto layout",
     template: "Layout template",
+    compositions: "Compositions",
     newSheet: "New sheet",
     sheetName: "Sheet name",
     create: "Create sheet",
@@ -55,6 +56,7 @@ const labels = {
     quickStart: "С чего начать",
     autoLayout: "Автораскладка",
     template: "Шаблон раскладки",
+    compositions: "Композиции",
     newSheet: "Новый лист",
     sheetName: "Название листа",
     create: "Создать лист",
@@ -163,20 +165,23 @@ for (const language of ["ru", "en"] as const) {
       await button(external ? t.start : t.add).click();
       await (await choose).setFiles({ name: sourceName, mimeType: "image/png", buffer });
       await expect(button(sourceName)).toBeVisible();
-      await command(page, t.newSheet);
-      await page.getByRole("textbox", { name: t.sheetName }).fill("Workspace");
-      await button(t.create).click();
-      await number(t.width).fill("300");
-      await number(t.height).fill("200");
-      await button(t.size).click();
-      await expect(page.getByLabel(t.canvasSize, { exact: true })).toHaveText("300 × 200");
-      await button(sourceName).click();
-      await button(t.place).click();
-      await reveal(page, geometry);
-      for (const [index, value] of [40, 30, 120, 60].entries()) {
-        await number(geometryFields[index]!).fill(String(value));
-      }
-      await button(t.geometry).click();
+      const createSheet = async (rect: number[]) => {
+        await command(page, t.newSheet);
+        await page.getByRole("textbox", { name: t.sheetName }).fill("Workspace");
+        await button(t.create).click();
+        await number(t.width).fill("300");
+        await number(t.height).fill("200");
+        await button(t.size).click();
+        await expect(page.getByLabel(t.canvasSize, { exact: true })).toHaveText("300 × 200");
+        await button(sourceName).click();
+        await button(t.place).click();
+        await reveal(page, geometry);
+        for (const [index, value] of rect.entries()) {
+          await number(geometryFields[index]!).fill(String(value));
+        }
+        await button(t.geometry).click();
+      };
+      await createSheet([40, 30, 120, 60]);
       await assertRect([40, 30, 120, 60]);
 
       const from = await point(100, 60, 300, 200);
@@ -235,13 +240,69 @@ for (const language of ["ru", "en"] as const) {
         await page.getByRole("tab", { name: t.editor }).click();
       }
       await assertRect([90, 70, 120, 60]);
+
+      const compositions = page.getByRole("combobox", { name: t.compositions, exact: true });
+      const firstId = await compositions.inputValue();
+      await createSheet([10, 10, 120, 60]);
+      const secondId = await compositions.inputValue();
+      expect(firstId).toBeTruthy();
+      expect(secondId).toBeTruthy();
+      expect(secondId).not.toBe(firstId);
+      await expect(compositions.locator("option")).toHaveText(["Workspace", "Workspace"]);
+
+      const savedContext = host.locator("output[data-sheet-export]");
+      const expectedDocument = {
+        formatVersion: 1,
+        originals: [{ name: sourceName, width: 120, height: 60 }],
+        compositions: [
+          {
+            id: firstId,
+            name: "Workspace",
+            frames: [
+              {
+                rect: { x: 90, y: 70, width: 120, height: 60 },
+                content: { crop: { x: 30, y: 15, width: 60, height: 30 } },
+              },
+            ],
+          },
+          {
+            id: secondId,
+            name: "Workspace",
+            frames: [{ rect: { x: 10, y: 10, width: 120, height: 60 }, content: { crop: null } }],
+          },
+        ],
+      };
+      const assertContext = async (compositionId: string) => {
+        if (!external) return;
+        await expect
+          .poll(async () => JSON.parse((await savedContext.getAttribute("data-sheet-export")) ?? "null"))
+          .toMatchObject({ compositionId, document: expectedDocument });
+      };
+
+      await compositions.selectOption({ value: firstId });
       const sheet = await saveSheet();
+      await assertContext(firstId);
       expect(await readPNG(page, sheet, sheetPoints)).toEqual({
         width: 300,
         height: 200,
         pixels: [clear, red, green, white, green, blue, clear],
       });
       await sheet.saveAs(testInfo.outputPath("Workspace.png"));
+
+      await compositions.selectOption({ value: secondId });
+      const secondSheet = await saveSheet();
+      await assertContext(secondId);
+      expect(
+        await readPNG(page, secondSheet, [
+          [9, 20],
+          [10, 20],
+          [55, 20],
+          [95, 20],
+          [130, 20],
+          [149, 100],
+        ]),
+      ).toEqual({ width: 300, height: 200, pixels: [clear, red, green, blue, clear, clear] });
+      await secondSheet.saveAs(testInfo.outputPath("Workspace-2.png"));
 
       await button(sourceName).click();
       await button(t.slice).click();
