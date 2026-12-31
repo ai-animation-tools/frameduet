@@ -241,7 +241,7 @@ tasks:
       - go test -race ./internal/... ./project
 
   icons:
-    summary: Нарисовать иконку FrameDuet (COLOR=#RRGGBB — цвет фона) и обновить производные
+    summary: Нарисовать иконку FrameDuet и фон dmg, обновить .ico и .icns
     cmds:
       - go run ./scripts/icon -slug "{{.APP_NAME}}" -out build{{if .COLOR}} -color "{{.COLOR}}"{{end}}
       - task: icons:derive

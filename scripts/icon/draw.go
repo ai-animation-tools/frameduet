@@ -19,7 +19,11 @@ const (
 // samplesPerAxis — выборок на пиксель по каждой оси (сглаживание краёв).
 const samplesPerAxis = 4
 
-var white = color.RGBA{R: 0xff, G: 0xff, B: 0xff, A: 0xff}
+var (
+	white       = color.RGBA{R: 0xff, G: 0xff, B: 0xff, A: 0xff}
+	mint, blue  = color.RGBA{0x34, 0xe6, 0xd0, 255}, color.RGBA{0x00, 0x83, 0xde, 255}
+	gold, coral = color.RGBA{0xff, 0xbe, 0x48, 255}, color.RGBA{0xff, 0x4d, 0x59, 255}
+)
 
 var hexColor = regexp.MustCompile(`^#[0-9a-fA-F]{6}$`)
 
@@ -86,17 +90,17 @@ func (q roundRect) sdf(x, y float64) float64 {
 // shader возвращает цвет точки холста в долях [0, 1]; нулевая альфа — пусто.
 type shader func(x, y float64) color.RGBA
 
-// render рисует квадратный холст size×size, усредняя выборки внутри пикселя.
-func render(size int, shade shader) *image.RGBA {
-	img := image.NewRGBA(image.Rect(0, 0, size, size))
+// render рисует холст width×height, усредняя выборки внутри пикселя.
+func render(width, height int, shade shader) *image.RGBA {
+	img := image.NewRGBA(image.Rect(0, 0, width, height))
 	const n = samplesPerAxis * samplesPerAxis
-	for py := range size {
-		for px := range size {
+	for py := range height {
+		for px := range width {
 			var r, g, b, a int
 			for sy := range samplesPerAxis {
 				for sx := range samplesPerAxis {
-					x := (float64(px) + (float64(sx)+0.5)/samplesPerAxis) / float64(size)
-					y := (float64(py) + (float64(sy)+0.5)/samplesPerAxis) / float64(size)
+					x := (float64(px) + (float64(sx)+0.5)/samplesPerAxis) / float64(width)
+					y := (float64(py) + (float64(sy)+0.5)/samplesPerAxis) / float64(height)
 					c := shade(x, y)
 					// Накапливаем цвет, умноженный на альфу: так хранит image.RGBA.
 					r += int(c.R) * int(c.A)
@@ -131,10 +135,8 @@ func renderApp(size int, plate color.RGBA) *image.RGBA {
 	left := roundRect{0.19, 0.29, 0.477, 0.79, 0.06}
 	right := roundRect{0.523, 0.21, 0.81, 0.71, 0.06}
 	highlight := mix(plate, color.RGBA{0x76, 0x92, 0xda, 255}, 0.33)
-	mint, blue := color.RGBA{0x34, 0xe6, 0xd0, 255}, color.RGBA{0x00, 0x83, 0xde, 255}
-	gold, coral := color.RGBA{0xff, 0xbe, 0x48, 255}, color.RGBA{0xff, 0x4d, 0x59, 255}
 
-	return render(size, func(x, y float64) color.RGBA {
+	return render(size, size, func(x, y float64) color.RGBA {
 		edge := tile.sdf(x, y)
 		if edge >= 0 {
 			return color.RGBA{}

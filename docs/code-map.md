@@ -71,7 +71,7 @@
 
 | Пакет | Назначение |
 | --- | --- |
-| [`scripts/icon`](../scripts/icon) | Icon рисует панораму в двух кадрах для иконки приложения. |
+| [`scripts/icon`](../scripts/icon) | Icon рисует иконку приложения и фон окна установки macOS. |
 
 Ещё: [`Taskfile.yml`](../Taskfile.yml), [`build`](../build), [`scripts/smoke-desktop.sh`](../scripts/smoke-desktop.sh), [`scripts/smoke-package.py`](../scripts/smoke-package.py), [`scripts/check-editor.py`](../scripts/check-editor.py), [`.github/workflows/npm-publish.yml`](../.github/workflows/npm-publish.yml), [`.github/workflows/check.yml`](../.github/workflows/check.yml), [`.github/workflows/release.yml`](../.github/workflows/release.yml), [`.github/workflows/package-smoke.yml`](../.github/workflows/package-smoke.yml).
 

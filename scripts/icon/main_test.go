@@ -33,10 +33,15 @@ func TestAppIconSizeAndEdges(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(files) != 1 || files[0].Name() != appIconFile {
-		t.Fatalf("ожидался только %s, найдены %v", appIconFile, files)
+	if len(files) != 2 || files[0].Name() != appIconFile || files[1].Name() != "darwin" {
+		t.Fatalf("ожидались %s и каталог darwin, найдены %v", appIconFile, files)
 	}
-	data, err := os.ReadFile(filepath.Join(dir, appIconFile))
+	data, err := os.ReadFile(filepath.Join(dir, "darwin", dmgBackgroundFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkDMGBackground(t, decode(t, data))
+	data, err = os.ReadFile(filepath.Join(dir, appIconFile))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -50,6 +55,26 @@ func TestAppIconSizeAndEdges(t *testing.T) {
 			if _, _, _, a := img.At(p.X, p.Y).RGBA(); a != 0 {
 				t.Fatalf("непрозрачный пиксель на краю %v", p)
 			}
+		}
+	}
+}
+
+func checkDMGBackground(t *testing.T, img image.Image) {
+	t.Helper()
+	if got := img.Bounds().Size(); got != image.Pt(540, 380) {
+		t.Fatalf("фон окна Finder %v, ожидалось 540×380", got)
+	}
+	for _, tt := range []struct {
+		name string
+		x, y int
+		want color.RGBA
+	}{
+		{"стрелка между значками", 270, 164, color.RGBA{0x18, 0x22, 0x50, 255}},
+		{"наконечник справа", 291, 154, color.RGBA{0x18, 0x22, 0x50, 255}},
+		{"солнце", 429, 286, white},
+	} {
+		if got := color.RGBAModel.Convert(img.At(tt.x, tt.y)); got != tt.want {
+			t.Errorf("%s: цвет %v, ожидалось %v", tt.name, got, tt.want)
 		}
 	}
 }
@@ -162,16 +187,18 @@ func TestRunDeterministic(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	a, err := os.ReadFile(filepath.Join(dirs[0], appIconFile))
-	if err != nil {
-		t.Fatal(err)
-	}
-	b, err := os.ReadFile(filepath.Join(dirs[1], appIconFile))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !bytes.Equal(a, b) {
-		t.Errorf("%s: повторный запуск дал другие байты", appIconFile)
+	for _, name := range []string{appIconFile, filepath.Join("darwin", dmgBackgroundFile)} {
+		a, err := os.ReadFile(filepath.Join(dirs[0], name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		b, err := os.ReadFile(filepath.Join(dirs[1], name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !bytes.Equal(a, b) {
+			t.Errorf("%s: повторный запуск дал другие байты", name)
+		}
 	}
 
 	bad := filepath.Join(t.TempDir(), "out")

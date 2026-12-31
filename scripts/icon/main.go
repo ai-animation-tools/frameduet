@@ -1,6 +1,6 @@
-// Icon рисует панораму в двух кадрах для иконки приложения.
+// Icon рисует иконку приложения и фон окна установки macOS.
 //
-// Программа пишет в каталог -out файл appicon.png (1024×1024).
+// Программа пишет в каталог -out файлы appicon.png и darwin/dmg-background.png.
 //
 //	go run ./scripts/icon -out build
 package main
@@ -9,6 +9,7 @@ import (
 	"bytes"
 	"flag"
 	"fmt"
+	"image"
 	"image/color"
 	"image/png"
 	"os"
@@ -40,17 +41,23 @@ func run(slug, colorFlag, out string) error {
 	if err != nil {
 		return err
 	}
+	if err := writePNG(filepath.Join(out, appIconFile), renderApp(appIconSize, plate)); err != nil {
+		return err
+	}
+	return writePNG(filepath.Join(out, "darwin", dmgBackgroundFile), renderDMG())
+}
+
+func writePNG(path string, img image.Image) error {
 	var data bytes.Buffer
 	encoder := png.Encoder{CompressionLevel: png.BestCompression}
-	if err := encoder.Encode(&data, renderApp(appIconSize, plate)); err != nil {
-		return fmt.Errorf("кодирование %s: %w", appIconFile, err)
+	if err := encoder.Encode(&data, img); err != nil {
+		return fmt.Errorf("кодирование %s: %w", path, err)
 	}
-	if err := os.MkdirAll(out, 0o755); err != nil {
-		return err
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return fmt.Errorf("каталог для %s: %w", path, err)
 	}
-	path := filepath.Join(out, appIconFile)
 	if err := os.WriteFile(path, data.Bytes(), 0o644); err != nil {
-		return err
+		return fmt.Errorf("запись %s: %w", path, err)
 	}
 	fmt.Println(path)
 	return nil
