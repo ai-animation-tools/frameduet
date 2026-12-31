@@ -4,6 +4,8 @@
     <comment>FrameDuet project</comment>
     <comment xml:lang="ru">Проект FrameDuet</comment>
     <sub-class-of type="application/json"/>
+    <!-- Иначе GTK может выбрать общий значок темы раньше значка проекта из hicolor. -->
+    <generic-icon name="frameduet"/>
     <glob pattern="*.frameduet"/>
   </mime-type>
 </mime-info>
