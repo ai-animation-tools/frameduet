@@ -6,8 +6,10 @@ import (
 	"log/slog"
 	"path/filepath"
 	"strings"
+	"sync"
 
 	"github.com/yarkovaleksei/go-desktop-kit/apperr"
+	"github.com/yarkovaleksei/go-desktop-kit/wailsx"
 	"github.com/yarkovaleksei/go-desktop-kit/wire"
 
 	"github.com/ai-animation-tools/frameduet/project"
@@ -38,7 +40,10 @@ type ProjectOptions struct {
 
 // ProjectService передаёт операции документа в хранилище.
 type ProjectService struct {
-	o ProjectOptions
+	o                   ProjectOptions
+	openMu              sync.Mutex
+	openRequests        []string
+	libraryDropsPending int
 }
 
 // NewProjectService готовит сервис открытия, записи и восстановления проектов.
@@ -55,6 +60,69 @@ func (s *ProjectService) Open(ctx context.Context, title, filter string) (*Proje
 	if err != nil {
 		return nil, s.fail(err, CodeProjectPick)
 	}
+	return s.openPath(ctx, path)
+}
+
+// QueueProjectOpen принимает путь от нативной оболочки. Событие будит
+// фронтенд, а сам запрос остаётся в очереди до принятия или отмены.
+func QueueProjectOpen(s *ProjectService, path string) {
+	s.openMu.Lock()
+	s.openRequests = append(s.openRequests, path)
+	s.openMu.Unlock()
+	wailsx.Emit(EventProjectOpenRequested, true)
+}
+
+func (s *ProjectService) beginLibraryDrop() {
+	s.openMu.Lock()
+	defer s.openMu.Unlock()
+	s.libraryDropsPending++
+}
+
+// LibraryDropApplied подтверждает, что интерфейс получил результат перетаскивания
+// и учёл правки. Возвращает наличие запросов открытия, которые теперь можно проверить.
+func (s *ProjectService) LibraryDropApplied() bool {
+	s.openMu.Lock()
+	defer s.openMu.Unlock()
+	if s.libraryDropsPending > 0 {
+		s.libraryDropsPending--
+	}
+	return s.libraryDropsPending == 0 && len(s.openRequests) > 0
+}
+
+// HasRequestedOpen сообщает о первом внешнем запросе, который ещё нужно выполнить.
+func (s *ProjectService) HasRequestedOpen() bool {
+	s.openMu.Lock()
+	defer s.openMu.Unlock()
+	if s.libraryDropsPending > 0 {
+		return false
+	}
+	for len(s.openRequests) > 0 && s.o.Session.IsOpen(s.openRequests[0]) {
+		s.openRequests = s.openRequests[1:]
+	}
+	return len(s.openRequests) > 0
+}
+
+// ResolveRequestedOpen снимает первый запрос и открывает его файл по решению
+// пользователя. Путь задаёт нативная оболочка при постановке запроса.
+func (s *ProjectService) ResolveRequestedOpen(ctx context.Context, open bool) (*ProjectView, error) {
+	s.openMu.Lock()
+	if open && s.libraryDropsPending > 0 {
+		s.openMu.Unlock()
+		return nil, nil
+	}
+	var path string
+	if len(s.openRequests) > 0 {
+		path = s.openRequests[0]
+		s.openRequests = s.openRequests[1:]
+	}
+	s.openMu.Unlock()
+	if !open || s.o.Session.IsOpen(path) {
+		return nil, nil
+	}
+	return s.openPath(ctx, path)
+}
+
+func (s *ProjectService) openPath(ctx context.Context, path string) (*ProjectView, error) {
 	if path == "" {
 		return nil, nil
 	}

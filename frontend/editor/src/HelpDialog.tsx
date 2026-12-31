@@ -87,6 +87,7 @@ function helpTopics({
         importing ? "helpStartImport" : "helpStartHost",
         "helpStartBlank",
         openProject && "helpStartProject",
+        project && "helpProjectFileManager",
       ],
     },
     {
@@ -127,7 +128,13 @@ function helpTopics({
     { id: "collections", label: "collections", steps: ["helpCollectionsCreate", "helpCollectionsUse"] },
     { id: "repeats", label: "repeats", steps: ["helpRepeatsFind", "helpRepeatsReview"] },
     ...(project
-      ? [{ id: "project", label: "helpProject", steps: ["helpProjectSave", "helpProjectRestore"] } as const]
+      ? [
+          {
+            id: "project",
+            label: "helpProject",
+            steps: ["helpProjectSave", "helpProjectFileManager", "helpProjectRestore"],
+          } as const,
+        ]
       : []),
     ...(sheetOutput || sliceOutput
       ? [

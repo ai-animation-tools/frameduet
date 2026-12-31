@@ -37,6 +37,7 @@ export interface ErrorNotice {
 }
 
 export type ProjectCommand = "new" | "open" | "close";
+type ProjectPrompt = ProjectCommand | "open-request";
 
 export interface ProjectLabels {
   openTitle: string;
@@ -60,8 +61,9 @@ export interface AppState {
   projectPath: string;
   projectDirty: boolean;
   projectBusy: boolean;
-  projectPrompt: ProjectCommand | null;
+  projectPrompt: ProjectPrompt | null;
   recoveryAvailable: boolean;
+  externalOpenCount: number;
   draftStatus: "idle" | "writing" | "ready" | "failed";
   closeRequested: boolean;
   saveProject(saveAs: boolean, title: string): Promise<void>;
@@ -125,6 +127,8 @@ export function createAppStore(source: DataSource): AppStore {
   let revision = 0;
   let draftTimer: ReturnType<typeof setTimeout> | undefined;
   let pendingImports = 0;
+  let checkOpenRequests = false;
+  let checkingOpenRequests = false;
   let editor = new DocumentEditor(emptyDocument());
 
   const unsubscribeAll = () => {
@@ -238,6 +242,44 @@ export function createAppStore(source: DataSource): AppStore {
         await run(action);
       } finally {
         set({ projectBusy: false });
+        void processOpenRequests();
+      }
+    };
+
+    const resolveOpenRequest = async (open: boolean) => {
+      checkOpenRequests = true;
+      const view = await source.resolveRequestedOpen(open);
+      if (view) {
+        replaceDocument(view);
+        set(({ externalOpenCount }) => ({ externalOpenCount: externalOpenCount + 1 }));
+      }
+    };
+
+    const canOpenRequestedProject = () => {
+      const { ready, importing, projectBusy, projectPrompt, recoveryAvailable, closeRequested } = get();
+      return ready && !importing && !projectBusy && !projectPrompt && !recoveryAvailable && !closeRequested;
+    };
+
+    // Событие лишь будит обработчик. Первый запрос в Go остаётся на месте
+    // до открытия или отказа, поэтому новые запросы не подменяют его в диалоге.
+    const processOpenRequests = async () => {
+      if (checkingOpenRequests || !checkOpenRequests || !canOpenRequestedProject()) return;
+      checkingOpenRequests = true;
+      try {
+        while (checkOpenRequests && canOpenRequestedProject()) {
+          checkOpenRequests = false;
+          if (!(await source.hasRequestedOpen())) continue;
+          if (!canOpenRequestedProject()) {
+            checkOpenRequests = true;
+            break;
+          }
+          if (editor.dirty) set({ projectPrompt: "open-request" });
+          else await projectAction(() => resolveOpenRequest(true));
+        }
+      } catch (error) {
+        showError(error);
+      } finally {
+        checkingOpenRequests = false;
       }
     };
 
@@ -286,6 +328,7 @@ export function createAppStore(source: DataSource): AppStore {
         if (current === documentGeneration) {
           pendingImports -= 1;
           set({ importing: pendingImports > 0 });
+          void processOpenRequests();
         }
       }
     };
@@ -314,6 +357,7 @@ export function createAppStore(source: DataSource): AppStore {
       projectBusy: false,
       projectPrompt: null,
       recoveryAvailable: false,
+      externalOpenCount: 0,
       draftStatus: "idle",
       closeRequested: false,
       saveProject: (saveAs, title) =>
@@ -331,7 +375,21 @@ export function createAppStore(source: DataSource): AppStore {
       async resolveProject(choice, labels) {
         const command = get().projectPrompt;
         set({ projectPrompt: null });
-        if (!command || choice === "cancel") return;
+        if (command === "open-request") {
+          await projectAction(async () => {
+            let open = choice === "discard";
+            try {
+              if (choice === "save") open = await save(false, labels.saveTitle);
+            } finally {
+              await resolveOpenRequest(open);
+            }
+          });
+          return;
+        }
+        if (!command || choice === "cancel") {
+          void processOpenRequests();
+          return;
+        }
         await projectAction(async () => {
           if (choice !== "save" || (await save(false, labels.saveTitle))) {
             await perform(command, labels);
@@ -414,8 +472,20 @@ export function createAppStore(source: DataSource): AppStore {
         unsubscribeAll();
         unsubscribe = [
           source.onUpdateStatus(applyStatus),
-          source.onLibraryImported(acceptImport),
+          source.onLibraryImported((result) => {
+            acceptImport(result);
+            void run(async () => {
+              if (await source.libraryDropApplied()) {
+                checkOpenRequests = true;
+                await processOpenRequests();
+              }
+            });
+          }),
           source.onProjectClosing(() => set({ closeRequested: true })),
+          source.onProjectOpenRequested(() => {
+            checkOpenRequests = true;
+            void processOpenRequests();
+          }),
           source.onSettingsChanged((settings) => set({ settings })),
         ];
         const [info, view, update, crash, recovery, layouts] = await Promise.allSettled([
@@ -440,16 +510,19 @@ export function createAppStore(source: DataSource): AppStore {
         if (layouts.status === "fulfilled") set({ layouts: layouts.value });
         else showError(layouts.reason);
         set({ ready: true });
+        checkOpenRequests = true;
+        await processOpenRequests();
       },
 
       dispose() {
         unsubscribeAll();
         documentGeneration += 1;
         pendingImports = 0;
+        checkOpenRequests = false;
         clearTimeout(draftTimer);
         source.releaseLibrary?.();
         editor = new DocumentEditor(emptyDocument());
-        set({ library: new Map(), ...editorState(), importing: false });
+        set({ library: new Map(), ...editorState(), importing: false, ready: false });
       },
 
       setTheme: (theme) => {

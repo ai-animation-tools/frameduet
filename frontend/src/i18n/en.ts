@@ -101,6 +101,7 @@ export const en: Dictionary = {
   "project.working": "Working on project…",
   "project.unsavedTitle": "Save changes?",
   "project.unsavedBody": "This project has unsaved changes.",
+  "project.unsavedOpenRequestedBody": "Save changes to the current project before opening the selected file?",
   "project.cancel": "Cancel",
   "project.discard": "Don’t save",
   "project.discardDraft": "Discard draft",

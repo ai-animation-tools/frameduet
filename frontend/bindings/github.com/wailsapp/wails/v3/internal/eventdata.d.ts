@@ -20,6 +20,7 @@ declare module "@wailsio/runtime" {
         interface CustomEvents {
             "library:imported": app$0.ImportResult;
             "project:closing": boolean;
+            "project:open-requested": boolean;
             "settings:changed": settings$0.Settings;
             "update:status": updater$0.Status;
         }

@@ -8,9 +8,4 @@ if [ -f /etc/apparmor.d/frameduet ] && command -v apparmor_parser >/dev/null 2>&
     echo "Warning: AppArmor profile for frameduet was not loaded." >&2
 fi
 
-# Обновить базу ярлыков: приложение появится в меню сразу.
-if command -v update-desktop-database >/dev/null 2>&1; then
-  update-desktop-database -q /usr/share/applications
-fi
-
 exit 0

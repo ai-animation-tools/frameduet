@@ -42,8 +42,8 @@ function Themed({ source }: { source: DataSource }) {
                 <Route path="*" element={<Navigate to="/" replace />} />
               </Routes>
             </Shell>
+            <ProjectDialogs />
           </HashRouter>
-          <ProjectDialogs />
           <ReportReady source={source} />
         </ErrorBoundary>
       </ThemeProvider>

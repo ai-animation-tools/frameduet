@@ -288,6 +288,8 @@ const ru = {
     "Проверьте «Лист после удаления» и нажмите «Удалить остальные». Материалы останутся в библиотеке. В группе «Похожие вырезы» сравните кадрирование каждой рамки.",
   helpProjectSave:
     "Выберите «Файл» → «Сохранить» (Ctrl/⌘+S) и укажите отдельную папку. Для переноса скопируйте папку целиком и откройте находящийся в ней файл .frameduet.",
+  helpProjectFileManager:
+    "Если FrameDuet связан с файлами .frameduet, дважды щёлкните по файлу в файловом менеджере. Если в редакторе есть правки или черновик, сначала появится запрос о них.",
   helpProjectRestore:
     "После правки дождитесь статуса «Черновик готов». Если сеанс был прерван, при следующем запуске нажмите «Восстановить» и проверьте листы. Чтобы записать восстановленную версию, выберите для неё отдельную папку.",
   helpExportSheet:
@@ -599,6 +601,8 @@ const en: typeof ru = {
     "Check Sheet after removal and click Remove the others. The materials stay in the library. In a Similar crops group, compare the crop in each frame.",
   helpProjectSave:
     "Choose File → Save (Ctrl/⌘+S) and select a separate folder. To move the project, copy the entire folder and open the .frameduet file inside it.",
+  helpProjectFileManager:
+    "If .frameduet files are associated with FrameDuet, double-click the file in your file manager. If there are unsaved changes or a draft, FrameDuet asks what to do with them first.",
   helpProjectRestore:
     "After making a change, wait for Recovery draft ready. If the session is interrupted, click Recover on the next launch and check the sheets. To save the recovered version, choose a separate folder.",
   helpExportSheet:

@@ -37,6 +37,7 @@ export type {
 export {
   LibraryImported,
   ProjectClosing,
+  ProjectOpenRequested,
   SettingsChanged,
   UpdateStatus as UpdateStatusEvent,
 } from "../../bindings/events";

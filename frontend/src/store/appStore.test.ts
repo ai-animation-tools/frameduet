@@ -1,5 +1,6 @@
-import { describe, expect, it } from "vitest";
-import { AppError, UpdateState } from "../api";
+import { describe, expect, it, vi } from "vitest";
+import { emptyDocument } from "../../editor/src";
+import { AppError, UpdateState, type ImportResult, type ProjectView } from "../api";
 import { createFakeSource, fakeInfo, statusOf } from "../test/fakeSource";
 import { createAppStore, defaultSettings } from "./appStore";
 
@@ -108,6 +109,119 @@ describe("события Go", () => {
     s().dispose();
     emitSettings({ ui: { theme: "dark", language: "en", hideHints: false } });
     expect(s().settings).toEqual(defaultSettings);
+  });
+});
+
+const projectLabels = { openTitle: "Открыть", openFilter: "Проекты", saveTitle: "Сохранить" };
+
+function openView(name: string, generation: number): ProjectView {
+  return {
+    path: `/${name}.frameduet`,
+    document: emptyDocument(),
+    originals: [],
+    generation,
+  };
+}
+
+describe("открытие из файлового менеджера", () => {
+  it("при запуске сначала разбирается с черновиком, затем предлагает сохранить восстановленное", async () => {
+    const { source } = createFakeSource();
+    source.hasProjectDraft.mockResolvedValue(true);
+    source.hasRequestedOpen.mockResolvedValueOnce(true);
+    source.recoverProject.mockResolvedValue({
+      ...openView("draft", 1),
+      path: "",
+      document: {
+        ...emptyDocument(),
+        collections: [{ id: "c", name: "Черновик", parentId: null, members: [] }],
+      },
+    });
+    const store = createAppStore(source);
+    const s = () => store.getState();
+    await s().init();
+    expect(s().recoveryAvailable).toBe(true);
+    expect(source.hasRequestedOpen).not.toHaveBeenCalled();
+    await s().resolveRecovery(true);
+    await vi.waitFor(() => expect(s().projectPrompt).toBe("open-request"));
+    await s().resolveProject("cancel", projectLabels);
+    expect(source.resolveRequestedOpen).toHaveBeenCalledWith(false);
+    expect(s().projectDirty).toBe(true);
+    expect(s().document.collections[0]?.name).toBe("Черновик");
+    s().dispose();
+  });
+
+  it("после импорта предлагает сохранить правки и разбирает оба ожидающих запроса", async () => {
+    const { s, source, emitProjectOpenRequested } = await setup();
+    const accepted = {
+      original: { id: "a", name: "Фото", path: "photo.png", width: 1, height: 1 },
+      url: "blob:photo",
+      fingerprint: "",
+      mediaType: "image/png",
+    };
+    const queued = [openView("first", 1), openView("second", 2)];
+    source.hasRequestedOpen.mockImplementation(async () => queued.length > 0);
+    source.resolveRequestedOpen.mockImplementation(async (open) => {
+      const next = queued.shift();
+      return open ? (next ?? null) : null;
+    });
+    let finishImport: (result: ImportResult) => void = () => {};
+    source.pickImages.mockReturnValue(new Promise((resolve) => (finishImport = resolve)));
+
+    const importing = s().pickImages("Добавить", "*.png");
+    emitProjectOpenRequested();
+    emitProjectOpenRequested();
+    expect(s().projectPrompt).toBeNull();
+    expect(source.resolveRequestedOpen).not.toHaveBeenCalled();
+    finishImport({ generation: 0, accepted: [accepted], rejected: [] });
+    await importing;
+    await vi.waitFor(() => expect(s().projectPrompt).toBe("open-request"));
+    expect(s().document.originals).toEqual([accepted.original]);
+
+    source.saveProject.mockResolvedValueOnce({ path: "", recoveryFailed: false });
+    await s().resolveProject("save", projectLabels);
+    await vi.waitFor(() => expect(s().projectPrompt).toBe("open-request"));
+    expect(source.resolveRequestedOpen).toHaveBeenCalledExactlyOnceWith(false);
+    expect(s().projectDirty).toBe(true);
+    await s().resolveProject("discard", projectLabels);
+    expect(source.resolveRequestedOpen).toHaveBeenLastCalledWith(true);
+    expect(s().projectPath).toBe("/second.frameduet");
+    s().dispose();
+  });
+
+  it("при отказе записи отменяет открытие и сохраняет текущие правки", async () => {
+    const { s, source, emitProjectOpenRequested } = await setup();
+    source.openProject.mockResolvedValue(openView("current", 1));
+    await s().requestProject("open", projectLabels);
+    s().applyDocument((doc) => ({
+      ...doc,
+      collections: [{ id: "c", name: "Правки", parentId: null, members: [] }],
+    }));
+    source.hasRequestedOpen.mockResolvedValueOnce(true);
+    source.saveProject.mockRejectedValueOnce(new AppError("project.save-failed"));
+    emitProjectOpenRequested();
+    await vi.waitFor(() => expect(s().projectPrompt).toBe("open-request"));
+    await s().resolveProject("save", projectLabels);
+    expect(source.resolveRequestedOpen).toHaveBeenCalledExactlyOnceWith(false);
+    expect(s().projectDirty).toBe(true);
+    expect(s().projectPath).toBe("/current.frameduet");
+    expect(s().notice?.code).toBe("project.save-failed");
+    s().dispose();
+  });
+
+  it("подтверждает нативный импорт после добавления материалов и возобновляет открытие", async () => {
+    const { s, source, emitImported } = await setup();
+    const original = { id: "drop", name: "Оригинал", path: "drop.png", width: 1, height: 1 };
+    source.hasRequestedOpen.mockResolvedValueOnce(true);
+    source.libraryDropApplied.mockImplementationOnce(async () => s().projectDirty);
+    emitImported({
+      generation: 0,
+      accepted: [{ original, url: "blob:drop", fingerprint: "", mediaType: "image/png" }],
+      rejected: [],
+    });
+    await vi.waitFor(() => expect(s().projectPrompt).toBe("open-request"));
+    expect(s().document.originals).toEqual([original]);
+    expect(source.resolveRequestedOpen).not.toHaveBeenCalled();
+    s().dispose();
   });
 });
 

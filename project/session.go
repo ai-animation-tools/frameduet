@@ -41,6 +41,12 @@ func (s *Session) Path() string {
 	return s.path
 }
 
+// IsOpen проверяет, совпадает ли путь с открытой ручной версией, включая ссылки.
+func (s *Session) IsOpen(path string) bool {
+	current := s.Path()
+	return path != "" && current != "" && samePath(path, current)
+}
+
 // Open читает выбранный проект целиком, затем заменяет документ и его черновик.
 func (s *Session) Open(ctx context.Context, path string) (Snapshot, error) {
 	s.mu.Lock()

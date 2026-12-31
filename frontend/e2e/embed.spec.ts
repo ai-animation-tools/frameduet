@@ -152,6 +152,7 @@ for (const language of ["ru", "en"] as const) {
         await button(t.start).focus();
         await page.keyboard.press("F1");
         await expect(help.getByRole("heading", { name: t.quickStart, exact: true })).toBeVisible();
+        await expect(help.getByRole("article")).not.toContainText(".frameduet");
         await page.screenshot({ path: testInfo.outputPath("Help.png") });
         await help.getByRole("button", { name: t.autoLayout, exact: true }).click();
         await expect(help.getByRole("article")).not.toContainText(t.template);

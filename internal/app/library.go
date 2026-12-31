@@ -103,12 +103,13 @@ func libraryItem(item project.ImportedOriginal) LibraryItem {
 }
 
 // ReceiveLibraryDrops принимает только файлы, сброшенные в отмеченную область библиотеки.
-func ReceiveLibraryDrops(ctx context.Context, window *application.WebviewWindow, service *LibraryService) {
+func ReceiveLibraryDrops(ctx context.Context, window *application.WebviewWindow, service *LibraryService, projects *ProjectService) {
 	window.OnWindowEvent(events.Common.WindowFilesDropped, func(event *application.WindowEvent) {
 		drop := event.Context().DropTargetDetails()
 		if drop == nil || drop.ElementID != "library-file-drop" {
 			return
 		}
+		projects.beginLibraryDrop()
 		result := service.importPaths(ctx, event.Context().DroppedFiles(), service.o.Library.Generation())
 		wailsx.Emit(EventLibraryImported, result)
 	})

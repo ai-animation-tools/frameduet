@@ -77,8 +77,13 @@ export interface DataSource {
   /** Освободить ресурсы документа, которыми владеет браузерный источник. */
   releaseLibrary?(): void;
   onLibraryImported(cb: (result: ImportResult) => void): Unsubscribe;
+  /** Подтвердить обработку результата перетаскивания и проверить ожидающие запросы открытия. */
+  libraryDropApplied(): Promise<boolean>;
 
   openProject(title: string, filter: string): Promise<ProjectView | null>;
+  hasRequestedOpen(): Promise<boolean>;
+  resolveRequestedOpen(open: boolean): Promise<ProjectView | null>;
+  onProjectOpenRequested(cb: () => void): Unsubscribe;
   newProject(): Promise<ProjectView>;
   saveProject(
     generation: number,

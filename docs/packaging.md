@@ -43,7 +43,11 @@
 
 ### deb, rpm, пакет Arch
 
-`build/linux/nfpm/nfpm.yaml`: бинарь в `/usr/bin/frameduet`, ярлык `build/linux/frameduet.desktop` в `/usr/share/applications`, иконка в `hicolor/512x512`, метка формата. Зависимости — GTK 4 и WebKitGTK 6.0 (`libgtk-4-1`, `libwebkitgtk-6.0-4` для deb). Скрипты `build/linux/nfpm/scripts/postinstall.sh` и `build/linux/nfpm/scripts/preremove.sh` обновляют базу ярлыков и загружают или выгружают профиль AppArmor.
+`build/linux/nfpm/nfpm.yaml` кладёт бинарь в `/usr/bin/frameduet`, ярлык в `/usr/share/applications`, значок приложения в тему `hicolor` и метку формата. Зависимости включают GTK 4 и WebKitGTK 6.0 (`libgtk-4-1` и `libwebkitgtk-6.0-4` для deb). Скрипты `build/linux/nfpm/scripts/postinstall.sh` и `build/linux/nfpm/scripts/preremove.sh` загружают и выгружают профиль AppArmor.
+
+Файл `build/linux/mime/frameduet.xml` регистрирует `*.frameduet` как `application/x-frameduet`. Значок документа `build/linux/mime/application-x-frameduet.svg` устанавливается в `hicolor/scalable/mimetypes`. Ярлык `build/linux/frameduet.desktop` объявляет поддержку этого типа и через `Exec=frameduet %f` принимает один локальный путь от файлового менеджера. Если в системе выбран другой обработчик, FrameDuet доступен в меню «Открыть с помощью». Проект [переносят целой папкой](document.md#папка-проекта-и-версия), а в файловом менеджере открывают файл `.frameduet` внутри неё.
+
+Зависимости `shared-mime-info` и `desktop-file-utils` обновляют базы типов и ярлыков после установки, обновления и удаления пакета. В deb срабатывают триггеры dpkg, в rpm — файловые триггеры транзакции, в Arch — хуки pacman. Приложение по умолчанию выбирает рабочее окружение с учётом настроек пользователя.
 
 Иконку окна на Linux даёт установленный ярлык: Wails v3.0.0 на GTK 4 иконку из бинаря не применяет, поэтому окно, запущенное из `bin/`, иконки не имеет.
 
@@ -62,9 +66,15 @@
 
 `build/linux/appimage/linuxdeploy.sh` кладёт linuxdeploy закреплённой версии с проверкой SHA-256 в каталог сборки до `wails3 generate appimage`: без этого Wails скачал бы последнюю версию без проверки. Бинарь AppImage собирается отдельно, в `build/linux/appimage/build`, с вшитым форматом `appimage`. `build/linux/appimage/finalize.sh` переименовывает `AppRun` Wails в `AppRun.wails`, кладёт загрузчик kit и `build/linux/appimage/AppRun` и упаковывает образ заново. Сборка — только на Linux x86_64.
 
+AppImage содержит тот же ярлык с `%f`. Для открытия файла из файлового менеджера через AppImage нужна отдельная интеграция с рабочим столом. Обычный запуск AppImage обходится без регистрации типов и изменения ассоциаций.
+
 ## Windows
 
 Установщик NSIS ставит приложение без прав администратора (`INSTALL_SCOPE=user`), в ресурсах — числовая версия. Переносимый exe — один файл без установки. Сценарий установщика — `build/windows/nsis/project.nsi`, манифест и сведения о файле — `build/windows/`. Тихую установку и запуск обоих форматов проверяет [package-smoke](ci.md#package-smoke). Ручная установка и обновление проверяются отдельно.
+
+Для файлов `.frameduet` установщик текущего пользователя добавляет FrameDuet в список «Открыть с помощью». Windows может предложить выбрать приложение при первом открытии. Переносимый exe ассоциации не регистрирует.
+
+Сценарий `build/windows/nsis/project.nsi` подключает `build/windows/nsis/project-association.nsh` отдельно от обновляемых Wails макросов. Он записывает в HKCU тип `FrameDuet.Project`, значок и команду с отдельными кавычками для путей к программе и проекту. Деинсталлятор снимает эту регистрацию, только если команда по-прежнему указывает на удаляемую копию. Значок `build/windows/project.ico` подготовлен из `build/linux/mime/application-x-frameduet.svg`.
 
 ## macOS
 

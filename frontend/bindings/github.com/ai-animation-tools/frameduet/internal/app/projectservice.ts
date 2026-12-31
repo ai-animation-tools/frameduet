@@ -36,6 +36,21 @@ export function HasDraft(): $CancellablePromise<boolean> {
 }
 
 /**
+ * HasRequestedOpen сообщает о первом внешнем запросе, который ещё нужно выполнить.
+ */
+export function HasRequestedOpen(): $CancellablePromise<boolean> {
+    return $Call.ByID(3588713083);
+}
+
+/**
+ * LibraryDropApplied подтверждает, что интерфейс получил результат перетаскивания
+ * и учёл правки. Возвращает наличие запросов открытия, которые теперь можно проверить.
+ */
+export function LibraryDropApplied(): $CancellablePromise<boolean> {
+    return $Call.ByID(3978500684);
+}
+
+/**
  * NewDocument начинает пустой проект.
  */
 export function NewDocument(): $CancellablePromise<$models.ProjectView | null> {
@@ -54,6 +69,14 @@ export function Open(title: string, filter: string): $CancellablePromise<$models
  */
 export function Recover(): $CancellablePromise<$models.ProjectView | null> {
     return $Call.ByID(3268944265);
+}
+
+/**
+ * ResolveRequestedOpen снимает первый запрос и открывает его файл по решению
+ * пользователя. Путь задаёт нативная оболочка при постановке запроса.
+ */
+export function ResolveRequestedOpen(open: boolean): $CancellablePromise<$models.ProjectView | null> {
+    return $Call.ByID(440627567, open);
 }
 
 /**

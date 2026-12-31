@@ -11,7 +11,13 @@ import {
   UpdatesService,
 } from "./bindings";
 import { AppError, call } from "./errors";
-import { onLibraryImported, onProjectClosing, onSettingsChanged, onUpdateStatus } from "./events";
+import {
+  onLibraryImported,
+  onProjectClosing,
+  onProjectOpenRequested,
+  onSettingsChanged,
+  onUpdateStatus,
+} from "./events";
 import { decodeDocument, encodeDocument, type NamedLayout } from "../../editor/src";
 import type { NativeLayout, ProjectView as NativeProjectView } from "./bindings";
 import { importResult, type DataSource, type ProjectView } from "./source";
@@ -50,8 +56,13 @@ export const wailsSource: DataSource = {
 
   pickImages: (title, filter) => call(() => LibraryService.PickImages(title, filter)).then(importResult),
   onLibraryImported,
+  libraryDropApplied: () => call(() => ProjectService.LibraryDropApplied()),
   openProject: (title, filter) =>
     call(() => ProjectService.Open(title, filter)).then((view) => view && projectView(view)),
+  hasRequestedOpen: () => call(() => ProjectService.HasRequestedOpen()),
+  resolveRequestedOpen: (open) =>
+    call(() => ProjectService.ResolveRequestedOpen(open)).then((view) => view && projectView(view)),
+  onProjectOpenRequested,
   newProject: () => call(() => ProjectService.NewDocument()).then(projectView),
   saveProject: (generation, revision, doc, saveAs, title) =>
     call(() => ProjectService.Save(generation, revision, encodeDocument(doc), saveAs, title)),

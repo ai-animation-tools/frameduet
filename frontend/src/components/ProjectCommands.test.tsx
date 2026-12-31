@@ -43,6 +43,36 @@ test("отмена и отказ записи оставляют правки, �
   await waitFor(() => expect(source.writeProjectDraft).toHaveBeenLastCalledWith(0, 2, null));
 });
 
+test("из настроек редактор возвращается к листам только после успешного внешнего открытия", async () => {
+  const { source, store, emitProjectOpenRequested } = await renderApp(undefined, "/settings");
+  const user = userEvent.setup();
+  const saved = store.getState().document;
+  act(() => store.getState().applyDocument((doc) => ({ ...doc })));
+  const request = async () => {
+    source.hasRequestedOpen.mockResolvedValueOnce(true);
+    act(emitProjectOpenRequested);
+    return screen.findByRole("dialog", { name: "Сохранить изменения?" });
+  };
+  const dialog = await request();
+  expect(dialog).toHaveTextContent("перед открытием выбранного файла");
+  await user.keyboard("{Escape}");
+  await waitFor(() => expect(dialog).not.toBeInTheDocument());
+  expect(source.resolveRequestedOpen).toHaveBeenCalledWith(false);
+  expect(screen.getByRole("heading", { name: "Настройки", level: 1 })).toBeVisible();
+  expect(store.getState().projectDirty).toBe(true);
+
+  source.resolveRequestedOpen.mockResolvedValueOnce({
+    path: "/Лист Б.frameduet",
+    generation: 1,
+    document: saved,
+    originals: [],
+  });
+  await user.click(within(await request()).getByRole("button", { name: "Не сохранять" }));
+  expect(await screen.findByRole("heading", { name: "Редактор листов", level: 1 })).toBeVisible();
+  expect(store.getState().projectPath).toBe("/Лист Б.frameduet");
+  expect(source.openProject).not.toHaveBeenCalled();
+});
+
 test("закрытие из настроек ждёт решения и отбрасывает черновик только после подтверждения", async () => {
   const { source, store, emitProjectClosing } = await renderApp(undefined, "/settings");
   const user = userEvent.setup();

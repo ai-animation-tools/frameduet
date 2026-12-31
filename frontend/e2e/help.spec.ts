@@ -7,6 +7,7 @@ const labels = {
     startAssembly: "Собрать лист",
     startSlice: "Разделить изображение",
     openProject: "Открыть проект",
+    fileManager: "дважды щёлкните по файлу в файловом менеджере",
     newProject: "Новый проект",
     discard: "Не сохранять",
     newSheet: "Новый лист",
@@ -44,6 +45,7 @@ const labels = {
     startAssembly: "Assemble a sheet",
     startSlice: "Split an image",
     openProject: "Open project",
+    fileManager: "double-click the file in your file manager",
     newProject: "New project",
     discard: "Don’t save",
     newSheet: "New sheet",
@@ -109,6 +111,7 @@ for (const lang of ["ru", "en"] as const) {
       await button(t.startAssembly).focus();
       await page.keyboard.press("F1");
       await expect(help.getByRole("heading", { name: t.start, exact: true })).toBeVisible();
+      await expect(help.getByRole("article")).toContainText(t.fileManager);
       await help.getByRole("button", { name: t.keys, exact: true }).click();
       await closeHelp();
       await expect(button(t.startAssembly)).toBeFocused();

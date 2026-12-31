@@ -14,6 +14,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -224,6 +225,32 @@ func run() int {
 			window.Close()
 		},
 	})
+	queueProject := func(args []string, cwd string) {
+		if check != nil {
+			return
+		}
+		if path := launchProjectPath(args, cwd); path != "" {
+			app.QueueProjectOpen(projectService, path)
+		}
+	}
+	cwd, _ := os.Getwd()
+	queueProject(flag.Args(), cwd)
+
+	// Kit задаёт ключ экземпляра по каталогу настроек. Сохраняем также
+	// WorkingDir второго запуска для разрешения его относительного пути.
+	singleInstance := wailsx.SingleInstance(appinfo.ProductID, dirs.Config, nil)
+	singleInstance.OnSecondInstanceLaunch = func(data application.SecondInstanceData) {
+		if slices.Contains(data.Args, wailsx.HiddenFlag) {
+			return
+		}
+		if len(data.Args) > 0 {
+			queueProject(data.Args[1:], data.WorkingDir)
+		}
+		log.Info("повторный запуск: показать окно")
+		if frontendReady.Load() {
+			showWindow(window)
+		}
+	}
 	requestClose := func() bool {
 		if closeApproved.Load() || !frontendReady.Load() || check != nil {
 			return true
@@ -256,15 +283,7 @@ func run() int {
 		Mac: application.MacOptions{
 			ApplicationShouldTerminateAfterLastWindowClosed: true,
 		},
-		// Один экземпляр на каталог настроек: повторный запуск (ярлык, меню)
-		// показывает окно первого. Другой FRAMEDUET_HOME — другой экземпляр,
-		// поэтому smoke и разработка не мешают установленному приложению.
-		SingleInstance: wailsx.SingleInstance(appinfo.ProductID, dirs.Config, func([]string) {
-			log.Info("повторный запуск: показать окно")
-			if window != nil {
-				showWindow(window)
-			}
-		}),
+		SingleInstance: singleInstance,
 	})
 
 	// Повторный запуск видит незакрытый маркер работающего окна и выходит
@@ -296,7 +315,7 @@ func run() int {
 			event.Cancel()
 		}
 	})
-	app.ReceiveLibraryDrops(session, window, libraryService)
+	app.ReceiveLibraryDrops(session, window, libraryService, projectService)
 
 	defer handleSignals(wailsApp, log)()
 

@@ -5,11 +5,31 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strings"
 	"syscall"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/yarkovaleksei/go-desktop-kit/appdirs"
 )
+
+// launchProjectPath принимает один позиционный путь. Относительный путь
+// повторного запуска считается от каталога отправителя.
+func launchProjectPath(args []string, workingDir string) string {
+	if len(args) > 0 && args[0] == "--" {
+		args = args[1:]
+	}
+	if len(args) != 1 || !strings.EqualFold(filepath.Ext(args[0]), ".frameduet") {
+		return ""
+	}
+	path := args[0]
+	if !filepath.IsAbs(path) {
+		if !filepath.IsAbs(workingDir) || filepath.VolumeName(path) != "" {
+			return ""
+		}
+		path = filepath.Join(workingDir, path)
+	}
+	return filepath.Clean(path)
+}
 
 // handleSignals даёт Wails штатно завершить сеанс и сохранить состояние окна.
 func handleSignals(a *application.App, log *slog.Logger) func() {

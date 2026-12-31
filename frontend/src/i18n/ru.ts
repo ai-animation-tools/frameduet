@@ -103,6 +103,7 @@ export const ru = {
   "project.working": "Работа с проектом…",
   "project.unsavedTitle": "Сохранить изменения?",
   "project.unsavedBody": "В проекте есть несохранённые изменения.",
+  "project.unsavedOpenRequestedBody": "Сохранить правки в текущем проекте перед открытием выбранного файла?",
   "project.cancel": "Отменить",
   "project.discard": "Не сохранять",
   "project.discardDraft": "Отказаться от черновика",

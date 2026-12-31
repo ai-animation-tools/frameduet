@@ -49,6 +49,7 @@ export function createFakeSource(
   const update = new Set<(s: UpdateStatus) => void>();
   const imported = new Set<(result: ImportResult) => void>();
   const closing = new Set<(v: undefined) => void>();
+  const openRequested = new Set<(v: undefined) => void>();
   const changed = new Set<(s: Settings) => void>();
   const view = (): SettingsView => ({ settings: structuredClone(settings), broken });
   const sub =
@@ -68,7 +69,11 @@ export function createFakeSource(
     openLogFolder: vi.fn(async () => {}),
     pickImages: vi.fn<DataSource["pickImages"]>(async () => ({ accepted: [], rejected: [], generation: 0 })),
     onLibraryImported: vi.fn(sub(imported)),
+    libraryDropApplied: vi.fn<DataSource["libraryDropApplied"]>(async () => false),
     openProject: vi.fn<DataSource["openProject"]>(async () => null),
+    hasRequestedOpen: vi.fn<DataSource["hasRequestedOpen"]>(async () => false),
+    resolveRequestedOpen: vi.fn<DataSource["resolveRequestedOpen"]>(async () => null),
+    onProjectOpenRequested: vi.fn(sub(openRequested)),
     newProject: vi.fn<DataSource["newProject"]>(async () => ({
       document: emptyDocument(),
       generation: 1,
@@ -133,6 +138,7 @@ export function createFakeSource(
     /** Источник: методы — vi.fn, их можно переопределять в тесте. */
     source,
     emitProjectClosing: () => closing.forEach((cb) => cb(undefined)),
+    emitProjectOpenRequested: () => openRequested.forEach((cb) => cb(undefined)),
     emitImported: (result: ImportResult) => imported.forEach((cb) => cb(result)),
     emitUpdate: (s: UpdateStatus) => update.forEach((cb) => cb(s)),
     emitSettings: (s: Settings) => changed.forEach((cb) => cb(s)),

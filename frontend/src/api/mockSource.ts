@@ -238,11 +238,15 @@ export function createMockSource(opts: MockOptions = {}): DataSource {
 
     ...library,
     onLibraryImported: () => () => {},
+    libraryDropApplied: async () => false,
     openProject: async () => {
       if (!saved) return null;
       draft = null;
       return replace(saved.document, saved.path);
     },
+    hasRequestedOpen: async () => false,
+    resolveRequestedOpen: async () => null,
+    onProjectOpenRequested: () => () => {},
     newProject: async () => {
       draft = null;
       return replace(emptyDocument(), "");

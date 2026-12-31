@@ -17,8 +17,12 @@ const EventLibraryImported = "library:imported"
 // EventProjectClosing запрашивает решение о закрытии рабочего документа.
 const EventProjectClosing = "project:closing"
 
+// EventProjectOpenRequested сообщает, что в Go добавлен внешний запрос открытия.
+const EventProjectOpenRequested = "project:open-requested"
+
 func init() {
 	application.RegisterEvent[bool](EventProjectClosing)
+	application.RegisterEvent[bool](EventProjectOpenRequested)
 	application.RegisterEvent[ImportResult](EventLibraryImported)
 	application.RegisterEvent[settings.Settings](EventSettingsChanged)
 }

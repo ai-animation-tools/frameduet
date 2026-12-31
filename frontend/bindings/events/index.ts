@@ -19,6 +19,11 @@ export const LibraryImported = "library:imported";
 export const ProjectClosing = "project:closing";
 
 /**
+ * Name of the custom event "project:open-requested".
+ */
+export const ProjectOpenRequested = "project:open-requested";
+
+/**
  * Name of the custom event "settings:changed".
  */
 export const SettingsChanged = "settings:changed";

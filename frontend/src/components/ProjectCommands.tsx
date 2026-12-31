@@ -1,5 +1,6 @@
 import { Button, Dialog, DialogActions, DialogContent, DialogContentText, DialogTitle } from "@mui/material";
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useRef } from "react";
+import { useNavigate } from "react-router-dom";
 import type { Command } from "../../editor/src";
 import { useI18n } from "../i18n";
 import { useApp } from "../store/context";
@@ -90,11 +91,14 @@ export function useProjectCommands(active: boolean) {
 /** Общие диалоги проекта остаются доступны из настроек при закрытии окна. */
 export function ProjectDialogs() {
   const { t } = useI18n();
+  const navigate = useNavigate();
   const labels = useProjectLabels();
   const busy = useApp((s) => s.projectBusy || s.importing);
   const closing = useApp((s) => s.closeRequested);
   const recovery = useApp((s) => s.recoveryAvailable);
   const prompt = useApp((s) => s.projectPrompt);
+  const externalOpenCount = useApp((s) => s.externalOpenCount);
+  const observedExternalOpen = useRef(0);
   const request = useApp((s) => s.requestProject);
   const resolve = useApp((s) => s.resolveProject);
   const recover = useApp((s) => s.resolveRecovery);
@@ -102,6 +106,12 @@ export function ProjectDialogs() {
   useEffect(() => {
     if (closing && !busy) void request("close", labels);
   }, [busy, closing, labels, request]);
+
+  useEffect(() => {
+    if (observedExternalOpen.current === externalOpenCount) return;
+    observedExternalOpen.current = externalOpenCount;
+    void navigate("/", { replace: true });
+  }, [externalOpenCount, navigate]);
 
   return (
     <>
@@ -113,7 +123,9 @@ export function ProjectDialogs() {
       >
         <DialogTitle id="project-unsaved-title">{t("project.unsavedTitle")}</DialogTitle>
         <DialogContent>
-          <DialogContentText id="project-unsaved-body">{t("project.unsavedBody")}</DialogContentText>
+          <DialogContentText id="project-unsaved-body">
+            {t(prompt === "open-request" ? "project.unsavedOpenRequestedBody" : "project.unsavedBody")}
+          </DialogContentText>
         </DialogContent>
         <DialogActions>
           <Button autoFocus onClick={() => void resolve("cancel", labels)}>

@@ -2,8 +2,9 @@
 Type=Application
 Name=FrameDuet
 Comment=Редактор композиций изображений для сборки и разделения листов
-Exec=frameduet
+Exec=frameduet %f
 Icon=frameduet
+MimeType=application/x-frameduet;
 Categories=Utility;
 Terminal=false
 StartupNotify=false

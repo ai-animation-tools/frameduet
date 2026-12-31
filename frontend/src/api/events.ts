@@ -4,6 +4,7 @@ import {
   Events,
   LibraryImported,
   ProjectClosing,
+  ProjectOpenRequested,
   SettingsChanged,
   UpdateStatusEvent,
   type Settings,
@@ -28,3 +29,6 @@ export const onLibraryImported = (cb: (result: ImportResult) => void): Unsubscri
 
 /** Нативное окно запрашивает решение о закрытии. */
 export const onProjectClosing = (cb: () => void): Unsubscribe => Events.On(ProjectClosing, cb);
+
+/** Нативная оболочка приняла запрос открытия проекта. */
+export const onProjectOpenRequested = (cb: () => void): Unsubscribe => Events.On(ProjectOpenRequested, cb);
