@@ -1,6 +1,24 @@
 {
   "name": "@frameduet/editor",
-  "version": "0.1.0",
+  "version": "0.2.0",
+  "description": "React components for assembling reference sheets, slicing images and exporting PNGs with layout data.",
+  "keywords": [
+    "react",
+    "canvas",
+    "image-editor",
+    "reference-sheet",
+    "image-slicing",
+    "png"
+  ],
+  "homepage": "https://github.com/ai-animation-tools/frameduet/tree/main/frontend/editor",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ai-animation-tools/frameduet.git",
+    "directory": "frontend/editor"
+  },
+  "bugs": {
+    "url": "https://github.com/ai-animation-tools/frameduet/issues"
+  },
   "type": "module",
   "license": "MIT",
   "exports": {
@@ -10,7 +28,8 @@
     }
   },
   "files": [
-    "dist"
+    "dist",
+    "README.en.md"
   ],
   "peerDependencies": {
     "react": "^19.0.0"

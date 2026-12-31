@@ -56,7 +56,17 @@ yarn build:editor
 yarn workspace @frameduet/editor pack --out /tmp/frameduet-editor.tgz
 ```
 
-Для пробы скопируйте tarball рядом с frontend-проектом потребителя и задайте `"@frameduet/editor": "file:../frameduet-editor.tgz"` в его `package.json`. Установите зависимости, сохраните lock-файл и повторите сборку с `yarn install --immutable`. Обычное подключение опубликованного пакета использует точную версию в манифесте и lock-файл. Публикация пакета и установка из реестра остаются отдельной проверкой. Tarball содержит ESM и декларации TypeScript, React 19 приходит через `peerDependencies` от оболочки.
+Для пробы скопируйте tarball рядом с frontend-проектом потребителя и задайте `"@frameduet/editor": "file:../frameduet-editor.tgz"` в его `package.json`. Установите зависимости, сохраните lock-файл и повторите сборку с `yarn install --immutable`. После публикации закрепите точную версию из npm и повторите проверку с новым lock-файлом. Пакет содержит ES-модули и декларации TypeScript. React 19 предоставляет оболочка через `peerDependencies`.
+
+Для подготовки к публикации собирайте архив в чистой копии репозитория. TypeScript оставляет в каталоге сборки файлы удалённых модулей. Сверьте [лицензию пакета](../frontend/editor/LICENSE) с [лицензией проекта](../LICENSE) и проверьте состав из каталога frontend.
+
+```sh
+cmp ../LICENSE editor/LICENSE
+tar -tzf /tmp/frameduet-editor.tgz
+npm pack --dry-run --ignore-scripts /tmp/frameduet-editor.tgz
+```
+
+В архиве нужны манифест, оба README, лицензия и только JS и декларации в dist. Проверьте [пример установки](../frontend/editor/README.md) и [рабочее пространство](#проверка-рабочего-пространства-из-tarball) именно из этого архива. Для первой публичной публикации укажите `--access public` и передайте npm проверенный архив. Публикация требует отдельного поручения.
 
 ### Локальная разработка в двух проектах
 
