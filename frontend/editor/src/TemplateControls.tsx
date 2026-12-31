@@ -87,7 +87,7 @@ export function TemplateControls({
       <label style={{ display: "grid", gap: 4 }}>
         {t("layoutTemplate")}
         <select
-          style={{ ...button, width: "100%", minWidth: 0 }}
+          style={{ ...button, width: "100%", boxSizing: "border-box", minWidth: 0 }}
           value={value}
           disabled={pending}
           onChange={(event) => {

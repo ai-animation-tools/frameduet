@@ -45,6 +45,9 @@ test("шаблоны добавляют пустые рамки и област�
   await newSheet(page, "Second");
   await setSize(page, 1920, 1080);
   await reveal(page, "Layout template");
+  const properties = page.getByRole("complementary", { name: "Properties" });
+  const overflow = () => properties.evaluate((panel) => panel.scrollWidth - panel.clientWidth);
+  expect(await overflow()).toBe(0);
   const template = page.getByRole("combobox", { name: "Layout template" });
   const undo = page.getByRole("button", { name: "Undo", exact: true });
   const redo = page.getByRole("button", { name: "Redo", exact: true });
@@ -87,6 +90,7 @@ test("шаблоны добавляют пустые рамки и област�
   await page.getByRole("button", { name: "Lay out grid" }).click();
   const before = await pixels();
   await reveal(page, "Layout template");
+  expect(await overflow()).toBe(0);
   await page.getByRole("button", { name: "Apply template", exact: true }).click();
   await expect(page.getByRole("checkbox", { name: "Region 10", exact: true })).toBeVisible();
   await page.getByRole("checkbox", { name: "Region 7", exact: true }).check();
