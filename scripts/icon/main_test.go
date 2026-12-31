@@ -8,6 +8,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/ai-animation-tools/frameduet/internal/appinfo"
 )
 
 // templatePlate — цвет плашки для слага шаблона. Меняется только вместе с решением о цвете иконки.
@@ -24,7 +26,7 @@ func decode(t *testing.T, data []byte) image.Image {
 
 func TestAppIconSizeAndEdges(t *testing.T) {
 	dir := t.TempDir()
-	if err := run("desktop-app", "", dir); err != nil {
+	if err := run(appinfo.Slug, "", dir); err != nil {
 		t.Fatal(err)
 	}
 	files, err := os.ReadDir(dir)
@@ -53,16 +55,22 @@ func TestAppIconSizeAndEdges(t *testing.T) {
 }
 
 func TestAppIconColors(t *testing.T) {
-	img := renderApp(appIconSize, templatePlate)
+	plate, err := plateColor(appinfo.Slug, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	img := renderApp(appIconSize, plate)
 	tests := []struct {
 		name string
 		x, y float64
 		want color.RGBA
 	}{
-		{"плашка слева от знака", 0.15, 0.50, templatePlate},
-		{"плашка внутри окна", 0.50, 0.55, templatePlate},
-		{"полоса заголовка", 0.50, 0.33, white},
-		{"рамка окна", 0.25, 0.55, white},
+		{"зазор между кадрами", 0.50, 0.55, color.RGBA{0x20, 0x27, 0x49, 255}},
+		{"левый кадр", 0.25, 0.30, color.RGBA{0x34, 0xe6, 0xd0, 255}},
+		{"правый кадр", 0.59, 0.24, color.RGBA{0xff, 0xbe, 0x48, 255}},
+		{"солнце", 0.666, 0.352, white},
+		{"левая вершина", 0.365, 0.48, white},
+		{"правая вершина", 0.718, 0.515, white},
 		{"прозрачный угол", 0.11, 0.11, color.RGBA{}},
 	}
 	for _, tt := range tests {
@@ -126,8 +134,9 @@ func TestPlateColor(t *testing.T) {
 		want              color.RGBA
 		wantErr           bool
 	}{
+		{name: "фон приложения", slug: appinfo.Slug, want: color.RGBA{0x11, 0x15, 0x30, 255}},
 		{name: "из слага", slug: "desktop-app", want: templatePlate},
-		{name: "флаг важнее слага", slug: "desktop-app", color: "#102030", want: color.RGBA{0x10, 0x20, 0x30, 0xff}},
+		{name: "флаг важнее слага", slug: appinfo.Slug, color: "#102030", want: color.RGBA{0x10, 0x20, 0x30, 0xff}},
 		{name: "недопустимый флаг", slug: "desktop-app", color: "#1020", wantErr: true},
 		{name: "пустой слаг", wantErr: true},
 	}
@@ -149,7 +158,7 @@ func TestPlateColor(t *testing.T) {
 func TestRunDeterministic(t *testing.T) {
 	dirs := []string{t.TempDir(), t.TempDir()}
 	for _, d := range dirs {
-		if err := run("desktop-app", "", d); err != nil {
+		if err := run(appinfo.Slug, "", d); err != nil {
 			t.Fatal(err)
 		}
 	}

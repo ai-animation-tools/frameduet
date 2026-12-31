@@ -241,7 +241,7 @@ tasks:
       - go test -race ./internal/... ./project
 
   icons:
-    summary: Нарисовать шаблонную иконку из слага (COLOR=#RRGGBB — свой цвет) и обновить производные
+    summary: Нарисовать иконку FrameDuet (COLOR=#RRGGBB — цвет фона) и обновить производные
     cmds:
       - go run ./scripts/icon -slug "{{.APP_NAME}}" -out build{{if .COLOR}} -color "{{.COLOR}}"{{end}}
       - task: icons:derive

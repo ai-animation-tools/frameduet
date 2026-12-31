@@ -1,9 +1,8 @@
-// Icon рисует шаблонную иконку приложения: белое окно на цветной плашке.
+// Icon рисует панораму в двух кадрах для иконки приложения.
 //
-// Цвет плашки вычисляется из слага проекта или задаётся флагом -color.
 // Программа пишет в каталог -out файл appicon.png (1024×1024).
 //
-//	go run ./scripts/icon -slug frameduet -out build
+//	go run ./scripts/icon -out build
 package main
 
 import (
@@ -26,7 +25,7 @@ const appIconFile = "appicon.png"
 
 func main() {
 	slug := flag.String("slug", appinfo.Slug, "слаг проекта: из него вычисляется цвет плашки")
-	colorFlag := flag.String("color", "", "цвет плашки #RRGGBB вместо вычисленного из слага")
+	colorFlag := flag.String("color", "", "цвет плашки #RRGGBB")
 	out := flag.String("out", "build", "каталог для файлов иконки")
 	flag.Parse()
 
@@ -57,10 +56,13 @@ func run(slug, colorFlag, out string) error {
 	return nil
 }
 
-// plateColor выбирает цвет плашки: из флага, если он задан, иначе из слага.
+// plateColor сохраняет выбор цвета по слагу для производных сборок.
 func plateColor(slug, colorFlag string) (color.RGBA, error) {
 	if colorFlag != "" {
 		return parseColor(colorFlag)
+	}
+	if slug == appinfo.Slug {
+		return color.RGBA{0x11, 0x15, 0x30, 255}, nil
 	}
 	if slug == "" {
 		return color.RGBA{}, fmt.Errorf("пустой слаг: задайте -slug или -color")

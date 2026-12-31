@@ -62,7 +62,7 @@ wails3 task dev
 | `wails3 task release:collect` | Packages under release names and the checksum file in `dist/` |
 | `wails3 task release:plan`, `wails3 task release:verify`, `wails3 task release:promote` | State before a release, draft verification, publishing |
 | `wails3 task version` | The version that goes into the build |
-| `wails3 task icons`, `wails3 task icons:derive` | Draw the template icon; update `.ico` and `.icns` from your own |
+| `wails3 task icons`, `wails3 task icons:derive` | Draw the [FrameDuet icon](docs/packaging.md#иконка) or update `.ico` and `.icns` from an existing PNG |
 
 ## Repository layout
 

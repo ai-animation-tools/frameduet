@@ -10,7 +10,7 @@ import (
 	"strconv"
 )
 
-// Насыщенность и светлота плашки: белый знак на ней остаётся контрастным при любом оттенке.
+// Насыщенность и светлота для пользовательских слагов.
 const (
 	plateSaturation = 0.60
 	plateLightness  = 0.42
@@ -19,9 +19,7 @@ const (
 // samplesPerAxis — выборок на пиксель по каждой оси (сглаживание краёв).
 const samplesPerAxis = 4
 
-var (
-	white = color.RGBA{R: 0xff, G: 0xff, B: 0xff, A: 0xff}
-)
+var white = color.RGBA{R: 0xff, G: 0xff, B: 0xff, A: 0xff}
 
 var hexColor = regexp.MustCompile(`^#[0-9a-fA-F]{6}$`)
 
@@ -85,22 +83,6 @@ func (q roundRect) sdf(x, y float64) float64 {
 	return outside + inside - q.r
 }
 
-// windowGlyph — знак окна: рамка с толстой полосой заголовка.
-type windowGlyph struct {
-	outer, inner roundRect
-}
-
-func newWindowGlyph(x0, y0, x1, y1, radius, stroke, title float64) windowGlyph {
-	return windowGlyph{
-		outer: roundRect{x0, y0, x1, y1, radius},
-		inner: roundRect{x0 + stroke, y0 + title, x1 - stroke, y1 - stroke, math.Max(radius-stroke, radius/4)},
-	}
-}
-
-func (g windowGlyph) sdf(x, y float64) float64 {
-	return math.Max(g.outer.sdf(x, y), -g.inner.sdf(x, y))
-}
-
 // shader возвращает цвет точки холста в долях [0, 1]; нулевая альфа — пусто.
 type shader func(x, y float64) color.RGBA
 
@@ -134,22 +116,48 @@ func render(size int, shade shader) *image.RGBA {
 	return img
 }
 
-// Геометрия иконки приложения: плашка занимает 80% холста, края прозрачные.
-var (
-	appPlate = roundRect{0.10, 0.10, 0.90, 0.90, 0.18}
-	appGlyph = newWindowGlyph(0.22, 0.28, 0.78, 0.72, 0.05, 0.07, 0.15)
-)
+// mix смешивает два непрозрачных цвета. За концами градиента цвет постоянный.
+func mix(a, b color.RGBA, t float64) color.RGBA {
+	t = min(1, max(0, t))
+	channel := func(from, to uint8) uint8 {
+		return uint8(float64(from)*(1-t) + float64(to)*t + 0.5)
+	}
+	return color.RGBA{channel(a.R, b.R), channel(a.G, b.G), channel(a.B, b.B), 255}
+}
 
-// renderApp рисует иконку приложения: белое окно на цветной плашке.
 func renderApp(size int, plate color.RGBA) *image.RGBA {
+	tile := roundRect{0.09, 0.09, 0.91, 0.91, 0.185}
+	// Зазор между кадрами остаётся виден даже при уменьшении до 16 пикселей.
+	left := roundRect{0.19, 0.29, 0.477, 0.79, 0.06}
+	right := roundRect{0.523, 0.21, 0.81, 0.71, 0.06}
+	highlight := mix(plate, color.RGBA{0x76, 0x92, 0xda, 255}, 0.33)
+	mint, blue := color.RGBA{0x34, 0xe6, 0xd0, 255}, color.RGBA{0x00, 0x83, 0xde, 255}
+	gold, coral := color.RGBA{0xff, 0xbe, 0x48, 255}, color.RGBA{0xff, 0x4d, 0x59, 255}
+
 	return render(size, func(x, y float64) color.RGBA {
-		switch {
-		case appPlate.sdf(x, y) >= 0:
+		edge := tile.sdf(x, y)
+		if edge >= 0 {
 			return color.RGBA{}
-		case appGlyph.sdf(x, y) < 0:
-			return white
-		default:
-			return plate
 		}
+		var sky color.RGBA
+		switch {
+		case left.sdf(x, y) < 0:
+			sky = mix(mint, blue, (y-left.y0)*2+(x-0.31)*0.8)
+		case right.sdf(x, y) < 0:
+			if math.Hypot(x-0.666, y-0.352) < 0.072 {
+				return white
+			}
+			sky = mix(gold, coral, (y-right.y0)*2+(x-0.66)*0.8)
+		default:
+			background := mix(highlight, plate, 0.9*y+0.35*x-0.12)
+			return mix(background, white, (0.23-0.18*y)*max(0, 1+edge/0.008))
+		}
+
+		// Линия гор общая для двух кадров. Второй аргумент Hypot скругляет вершины.
+		ridge := min(0.435+math.Hypot(x-0.365, 0.028)*0.965, 0.485+math.Hypot(x-0.718, 0.024)*0.99)
+		if y >= ridge {
+			return mix(white, sky, 1.3*(y-0.52))
+		}
+		return sky
 	})
 }

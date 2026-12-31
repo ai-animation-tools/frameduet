@@ -62,7 +62,7 @@ wails3 task dev
 | `wails3 task release:collect` | Пакеты под именами выпуска и файл сумм в `dist/` |
 | `wails3 task release:plan`, `wails3 task release:verify`, `wails3 task release:promote` | Состояние перед выпуском, сверка черновика, публикация |
 | `wails3 task version` | Версия, которая попадёт в сборку |
-| `wails3 task icons`, `wails3 task icons:derive` | Нарисовать шаблонную иконку; обновить `.ico` и `.icns` из своей |
+| `wails3 task icons`, `wails3 task icons:derive` | Нарисовать [иконку FrameDuet](docs/packaging.md#иконка) или обновить `.ico` и `.icns` из готового PNG |
 
 ## Структура репозитория
 
